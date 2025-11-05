@@ -165,7 +165,11 @@ bool UbFunction::jettyBindTp(uint32_t src, uint32_t dest, uint32_t jettyNum,
     return true;
 }
 
-Ptr<UbWqe> UbFunction::CreateWqe(uint32_t src, uint32_t dest, uint32_t size, uint32_t wqeId)
+Ptr<UbWqe> UbFunction::CreateWqe(uint32_t src,
+                                  uint32_t dest,
+                                  uint32_t size,
+                                  uint32_t wqeId,
+                                  TaOpcode opcode)
 {
     NS_LOG_DEBUG(this);
     // 创建新的 WQE
@@ -174,6 +178,7 @@ Ptr<UbWqe> UbFunction::CreateWqe(uint32_t src, uint32_t dest, uint32_t size, uin
     ubWqe->SetDest(dest);
     ubWqe->SetSize(size);
     ubWqe->SetWqeId(wqeId);
+    ubWqe->SetType(opcode);
     return ubWqe;
 }
 
@@ -315,20 +320,52 @@ Ptr<UbWqeSegment> UbJetty::GetNextWqeSegment()
     }
 
     uint64_t segmentSize = currentWqe->GetBytesLeft();
+    if (segmentSize == 0) {
+        if (currentWqe->HasNotify() && !currentWqe->IsNotifyScheduled()) {
+            bool notifyReady = true;
+            if (m_transaction->GetTransactionServiceMode() == TransactionServiceMode::ROI) {
+                if (currentWqe->GetDataSsnCount() > 0) {
+                    uint32_t dataLastSsn = currentWqe->GetTaSsnStart() + currentWqe->GetDataSsnCount() - 1;
+                    notifyReady = (m_taSsnSndUna > dataLastSsn);
+                }
+            }
+
+            if (!notifyReady) {
+                NS_LOG_DEBUG("Notify segment waits for ROI completions");
+                return nullptr;
+            }
+
+            uint32_t notifySize = currentWqe->GetNotifyLength();
+            if (notifySize == 0) {
+                currentWqe->MarkNotifyScheduled();
+                return nullptr;
+            }
+            Ptr<UbWqeSegment> notifySegment = GenWqeSegment(currentWqe, notifySize, true);
+            notifySegment->SetTaskId(currentWqe->GetWqeId());
+            notifySegment->SetWqeSize(currentWqe->GetSize());
+            currentWqe->MarkNotifyScheduled();
+            IncreaseTaSsnSndNxt();
+            return notifySegment;
+        }
+        // 如果没有notify需要发送，继续寻找下一个WQE
+        NS_LOG_DEBUG("No data left for current WQE, skipping");
+        return nullptr;
+    }
+
     if (segmentSize > UB_WQE_TA_SEGMENT_BYTE) {
         segmentSize = UB_WQE_TA_SEGMENT_BYTE;
     }
 
-    Ptr<UbWqeSegment> segment = GenWqeSegment(currentWqe, segmentSize);
+    Ptr<UbWqeSegment> segment = GenWqeSegment(currentWqe, static_cast<uint32_t>(segmentSize));
     segment->SetTaskId(currentWqe->GetWqeId());
     segment->SetWqeSize(currentWqe->GetSize());
-    currentWqe->UpdateSentBytes(segmentSize);
+    currentWqe->UpdateSentBytes(static_cast<uint32_t>(segmentSize));
     IncreaseTaSsnSndNxt(); // 更新下一个待发送的分段序号
 
     return segment;
 }
 
-Ptr<UbWqeSegment> UbJetty::GenWqeSegment(Ptr<UbWqe> wqe, uint32_t segmentSize)
+Ptr<UbWqeSegment> UbJetty::GenWqeSegment(Ptr<UbWqe> wqe, uint32_t segmentSize, bool isNotify)
 {
     NS_LOG_FUNCTION(this << segmentSize);
 
@@ -350,8 +387,19 @@ Ptr<UbWqeSegment> UbJetty::GenWqeSegment(Ptr<UbWqe> wqe, uint32_t segmentSize)
     segment->SetDest(wqe->GetDest());
     segment->SetSport(wqe->GetSport());
     segment->SetDport(wqe->GetDport());
-    segment->SetType(wqe->GetType());
+    TaOpcode segmentType = wqe->GetType();
+    if (isNotify) {
+        segmentType = TaOpcode::TA_OPCODE_WRITE_NOTIFY;
+    } else if (segmentType == TaOpcode::TA_OPCODE_WRITE_NOTIFY) {
+        segmentType = TaOpcode::TA_OPCODE_WRITE;
+    }
+    segment->SetType(segmentType);
     segment->SetSize(segmentSize);
+    if (segmentType == TaOpcode::TA_OPCODE_READ) {
+        uint32_t currentOffset = wqe->GetNextReadOffset();
+        segment->SetReadAddress(wqe->GetReadAddress() + currentOffset);
+        segment->SetReadOffset(currentOffset);
+    }
     segment->SetPriority(wqe->GetPriority());
     // 设置TA层信息
     segment->SetOrderType(wqe->GetOrderType());
@@ -363,6 +411,10 @@ Ptr<UbWqeSegment> UbJetty::GenWqeSegment(Ptr<UbWqe> wqe, uint32_t segmentSize)
     segment->SetJettyNum(wqe->GetJettyNum());
     segment->SetTaMsn(wqe->GetTaMsn());
     segment->SetTaSsn(m_taSsnSndNxt); // 使用当前的分段序号
+
+    if (isNotify) {
+        segment->MarkAsNotify(wqe->GetNotifyAddress(), wqe->GetNotifyToken(), wqe->GetNotifyData());
+    }
 
     // TP layer information will be set during subsequent TP layer scheduling
 
@@ -380,7 +432,10 @@ void UbJetty::PushWqe(Ptr<UbWqe> ubWqe)
     ubWqe->SetJettyNum(m_jettyNum);
     ubWqe->SetTaMsn(m_taMsnCnt);
     ubWqe->SetTaSsnStart(m_taSsnCnt);
-    uint64_t ssnSize = (ubWqe->GetSize() + UB_WQE_TA_SEGMENT_BYTE - 1) / UB_WQE_TA_SEGMENT_BYTE;
+    uint64_t ssnSize = ubWqe->GetDataSsnCount();
+    if (ubWqe->HasNotify()) {
+        ssnSize += 1; // 最终通知段
+    }
     ubWqe->SetTaSsnSize(ssnSize);
     m_transaction->AddWqe(ubWqe);
     // 更新 Jetty 的 MSN 和 SSN 计数器

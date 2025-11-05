@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "ns3/ub-utils.h"
 #include <chrono>
+#include <sstream>
+#include "ns3/log.h"
+
+NS_LOG_COMPONENT_DEFINE("UbQuickExample");
 
 using namespace utils;
 
@@ -51,6 +55,13 @@ void RunCase(const string& configPath)
         UbTrafficGen::Get()->AddTask(record);
         Ptr<ns3::UbApp> client = DynamicCast<ns3::UbApp>(node->GetApplication(0));
         client->GetTpnConn(retConnectionManager.GetConnectionManagerByNode(record.sourceNode));
+        if (record.hasNotify) {
+            std::ostringstream oss;
+            oss << "Schedule Write_with_notify task " << record.taskId
+                << " notifyAddr=0x" << std::hex << record.notifyAddr
+                << " notifyData=0x" << record.notifyData << std::dec;
+            NS_LOG_INFO(oss.str());
+        }
     }
     UbTrafficGen::Get()->ScheduleNextTasks();
     CheckExampleProcess();

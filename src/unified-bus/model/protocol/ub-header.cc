@@ -1686,6 +1686,97 @@ bool UbMAExtTah::IsValidTokenId() const
 
 /*
  ***************************************************
+ * UbNotifyExtTah implementation
+ ***************************************************
+ */
+
+UbNotifyExtTah::UbNotifyExtTah()
+{
+    NS_LOG_FUNCTION(this);
+}
+
+UbNotifyExtTah::~UbNotifyExtTah()
+{
+    NS_LOG_FUNCTION(this);
+}
+
+TypeId UbNotifyExtTah::GetTypeId(void)
+{
+    static TypeId tid = TypeId("ns3::UbNotifyExtTah")
+                            .SetParent<Header>()
+                            .SetGroupName("UnifiedBus")
+                            .AddConstructor<UbNotifyExtTah>();
+    return tid;
+}
+
+TypeId UbNotifyExtTah::GetInstanceTypeId(void) const
+{
+    return GetTypeId();
+}
+
+void UbNotifyExtTah::Print(std::ostream& os) const
+{
+    os << "UbNotifyExtTah: NotifyAddr=0x" << std::hex << m_notifyAddress << std::dec
+       << " TokenId=" << m_notifyToken
+       << " Data=0x" << std::hex << m_notifyData << std::dec;
+}
+
+uint32_t UbNotifyExtTah::GetSerializedSize(void) const
+{
+    return totalHeaderSize;
+}
+
+void UbNotifyExtTah::Serialize(Buffer::Iterator start) const
+{
+    Buffer::Iterator i = start;
+    i.WriteHtonU64(m_notifyAddress);
+    uint32_t tokenField = ((m_notifyToken & maxTokenId) << 8);
+    i.WriteHtonU32(tokenField);
+    i.WriteHtonU64(m_notifyData);
+}
+
+uint32_t UbNotifyExtTah::Deserialize(Buffer::Iterator start)
+{
+    Buffer::Iterator i = start;
+    m_notifyAddress = i.ReadNtohU64();
+    uint32_t tokenField = i.ReadNtohU32();
+    m_notifyToken = (tokenField >> 8) & maxTokenId;
+    m_notifyData = i.ReadNtohU64();
+    return GetSerializedSize();
+}
+
+void UbNotifyExtTah::SetNotifyAddress(uint64_t addr)
+{
+    m_notifyAddress = addr;
+}
+
+void UbNotifyExtTah::SetNotifyToken(uint32_t tokenId)
+{
+    m_notifyToken = tokenId & maxTokenId;
+}
+
+void UbNotifyExtTah::SetNotifyData(uint64_t data)
+{
+    m_notifyData = data;
+}
+
+uint64_t UbNotifyExtTah::GetNotifyAddress() const
+{
+    return m_notifyAddress;
+}
+
+uint32_t UbNotifyExtTah::GetNotifyToken() const
+{
+    return m_notifyToken;
+}
+
+uint64_t UbNotifyExtTah::GetNotifyData() const
+{
+    return m_notifyData;
+}
+
+/*
+ ***************************************************
  * UbCompactMAExtTah implementation
  ***************************************************
  */

@@ -266,7 +266,7 @@ public:
     // 判断MEM是否已经发送完成（即剩余字节为0）
     bool IsSentCompleted() const
     {
-        // 已发送完成：所有数据都已发送，剩余字节为0
+        // 已发送完成：所有数据都已发送
         return m_bytesLeft == 0;
     }
 
@@ -390,7 +390,8 @@ public:
           m_taMsn(0),
           m_taSsnStart(0),
           m_taSsnSize((m_size + UB_WQE_TA_SEGMENT_BYTE - 1) / UB_WQE_TA_SEGMENT_BYTE),
-          m_bytesLeft(size)
+          m_bytesLeft(size),
+          m_dataSsnCount((m_size + UB_WQE_TA_SEGMENT_BYTE - 1) / UB_WQE_TA_SEGMENT_BYTE)
     {
     }
 
@@ -474,6 +475,7 @@ public:
         m_bytesLeft = size;
         // 计算TA层分段数
         m_taSsnSize = (m_size + UB_WQE_TA_SEGMENT_BYTE - 1) / UB_WQE_TA_SEGMENT_BYTE;
+        m_dataSsnCount = m_taSsnSize;
     }
 
     void SetPriority(UbPriority priority)
@@ -556,8 +558,8 @@ public:
     // 判断WQE是否已经发送完成（即剩余字节为0）
     bool IsSentCompleted() const
     {
-        // 已发送完成：所有数据都已发送，剩余字节为0
-        return m_bytesLeft == 0;
+        // 已发送完成：所有数据都已发送，且无需额外的notify分段
+        return (m_bytesLeft == 0) && (!m_hasNotify || m_notifyScheduled);
     }
 
     /**
@@ -566,6 +568,9 @@ public:
     void Reset()
     {
         m_bytesLeft = m_size;
+        if (m_hasNotify) {
+            m_notifyScheduled = false;
+        }
     }
 
     /**
@@ -621,6 +626,71 @@ public:
 
     void SetOrderType(OrderType type) { m_order = type; }
     OrderType GetOrderType() { return m_order; }
+
+    void EnableNotify(uint64_t addr, uint32_t token, uint64_t data)
+    {
+        m_hasNotify = true;
+        m_notifyAddress = addr;
+        m_notifyToken = token;
+        m_notifyData = data;
+        m_notifyScheduled = false;
+        m_type = TaOpcode::TA_OPCODE_WRITE_NOTIFY;
+    }
+
+    void SetReadAddress(uint64_t addr)
+    {
+        m_readAddress = addr;
+    }
+
+    uint64_t GetReadAddress() const
+    {
+        return m_readAddress;
+    }
+
+    uint32_t GetNextReadOffset() const
+    {
+        return m_size - m_bytesLeft;
+    }
+
+    bool HasNotify() const
+    {
+        return m_hasNotify;
+    }
+
+    bool IsNotifyScheduled() const
+    {
+        return m_notifyScheduled;
+    }
+
+    void MarkNotifyScheduled()
+    {
+        m_notifyScheduled = true;
+    }
+
+    uint64_t GetNotifyAddress() const
+    {
+        return m_notifyAddress;
+    }
+
+    uint32_t GetNotifyToken() const
+    {
+        return m_notifyToken;
+    }
+
+    uint64_t GetNotifyData() const
+    {
+        return m_notifyData;
+    }
+
+    uint32_t GetNotifyLength() const
+    {
+        return m_hasNotify ? notifyPayloadSize : 0;
+    }
+
+    uint32_t GetDataSsnCount() const
+    {
+        return m_dataSsnCount;
+    }
 private:
     // ========== 全局信息 ==========
     uint32_t m_wqeId;   // WQE标识符（Node范围内唯一）。仅用于数据收集。
@@ -647,6 +717,17 @@ private:
 
     // ========== TA层动态信息 (追踪WQE segment的完成) ==========
     uint32_t m_bytesLeft = 0; // 剩余的字节数
+
+    // ========== Notify 信息 ==========
+    bool m_hasNotify{false};
+    bool m_notifyScheduled{false};
+    uint64_t m_notifyAddress{0};
+    uint32_t m_notifyToken{0};
+    uint64_t m_notifyData{0};
+
+    static constexpr uint32_t notifyPayloadSize = 8;
+    uint32_t m_dataSsnCount{0};
+    uint64_t m_readAddress{0};
 };
 
 /**
@@ -736,6 +817,41 @@ public:
         return m_wqeSize;
     }
 
+    void SetReadAddress(uint64_t addr)
+    {
+        m_readAddress = addr;
+    }
+
+    uint64_t GetReadAddress() const
+    {
+        return m_readAddress;
+    }
+
+    void SetReadOffset(uint32_t offset)
+    {
+        m_readOffset = offset;
+    }
+
+    uint32_t GetReadOffset() const
+    {
+        return m_readOffset;
+    }
+
+    bool IsReadSegment() const
+    {
+        return m_type == TaOpcode::TA_OPCODE_READ;
+    }
+
+    void MarkReadRequestSent()
+    {
+        m_readRequestSent = true;
+    }
+
+    bool IsReadRequestSent() const
+    {
+        return m_readRequestSent;
+    }
+
     void SetSrc(uint32_t src)
     {
         m_src = src;
@@ -759,6 +875,7 @@ public:
     void SetType(TaOpcode type)
     {
         m_type = type;
+        m_readRequestSent = false;
     }
 
     void SetSize(uint32_t size)
@@ -766,7 +883,12 @@ public:
         m_size = size;
         m_bytesLeft = size;
         // 计算TA层分段数
-        m_psnSize = (m_size + UB_MTU_BYTE - 1) / UB_MTU_BYTE;
+        if (m_type == TaOpcode::TA_OPCODE_READ) {
+            m_psnSize = 1;
+            m_readRequestSent = (m_size == 0);
+        } else {
+            m_psnSize = (m_size + UB_MTU_BYTE - 1) / UB_MTU_BYTE;
+        }
     }
 
     void SetPriority(UbPriority priority)
@@ -898,6 +1020,9 @@ public:
     void ResetSentBytes()
     {
         m_bytesLeft = m_size;
+        if (m_type == TaOpcode::TA_OPCODE_READ) {
+            m_readRequestSent = (m_size == 0);
+        }
     }
 
     /**
@@ -908,6 +1033,9 @@ public:
     void ResetSentBytes(uint32_t sentBytes)
     {
         m_bytesLeft = m_size - sentBytes;
+        if (m_type == TaOpcode::TA_OPCODE_READ) {
+            m_readRequestSent = (m_bytesLeft == 0);
+        }
     }
 
     /**
@@ -916,8 +1044,16 @@ public:
      */
     uint32_t GetNextPacketSize() // 移除const修饰符，因为函数修改了成员变量
     {
-        uint64_t actualSent = std::min(UB_MTU_BYTE, m_bytesLeft); // 修正为使用UB_MTU_BYTE
+        uint64_t actualSent = 0;
+        if (m_type == TaOpcode::TA_OPCODE_READ) {
+            actualSent = m_bytesLeft;
+        } else {
+            actualSent = std::min<uint64_t>(UB_MTU_BYTE, m_bytesLeft); // 修正为使用UB_MTU_BYTE
+        }
         m_bytesLeft -= actualSent;
+        if (m_type == TaOpcode::TA_OPCODE_READ && m_bytesLeft == 0) {
+            m_readRequestSent = true;
+        }
         return actualSent; // 添加显式类型转换
     }
 
@@ -927,7 +1063,10 @@ public:
      */
     uint32_t PeekNextPacketSize() const
     {
-        return std::min(UB_MTU_BYTE, m_bytesLeft); // 添加显式类型转换
+        if (m_type == TaOpcode::TA_OPCODE_READ) {
+            return m_bytesLeft;
+        }
+        return std::min<uint32_t>(UB_MTU_BYTE, m_bytesLeft); // 添加显式类型转换
     }
 
     /**
@@ -936,6 +1075,9 @@ public:
     void Reset()
     {
         m_bytesLeft = m_size;
+        if (m_type == TaOpcode::TA_OPCODE_READ) {
+            m_readRequestSent = (m_size == 0);
+        }
     }
 
     /**
@@ -950,6 +1092,34 @@ public:
     void SetOrderType(OrderType type) { m_orderType = type; }
 
     OrderType GetOrderType() { return m_orderType; }
+
+    void MarkAsNotify(uint64_t addr, uint32_t token, uint64_t data)
+    {
+        m_isNotifySegment = true;
+        m_notifyAddress = addr;
+        m_notifyToken = token;
+        m_notifyData = data;
+    }
+
+    bool IsNotify() const
+    {
+        return m_isNotifySegment;
+    }
+
+    uint64_t GetNotifyAddress() const
+    {
+        return m_notifyAddress;
+    }
+
+    uint32_t GetNotifyToken() const
+    {
+        return m_notifyToken;
+    }
+
+    uint64_t GetNotifyData() const
+    {
+        return m_notifyData;
+    }
 private:
     // ========== 任务描述信息 ==========
     uint32_t m_src{0};                              // 源节点标识符
@@ -962,6 +1132,9 @@ private:
     uint32_t m_taskId{0};                           // 流的任务ID
     uint32_t m_wqeSize{0};                          // 所属WQE的size
     OrderType m_orderType{OrderType::ORDER_NO};     // 所属WQE的order类型
+    uint64_t m_readAddress{0};                      // READ请求的起始地址
+    uint32_t m_readOffset{0};                       // READ请求相对于WQE的偏移
+    bool m_readRequestSent{false};                  // READ请求是否已发送
 
     // ========== 网络层信息 ==========
     Ipv4Address m_sip; // 源IP地址
@@ -979,6 +1152,12 @@ private:
 
     // ========== TP层动态信息 (发送时实时更新) ==========
     uint32_t m_bytesLeft{0}; // 剩余字节数
+
+    // ========== Notify 信息 ==========
+    bool m_isNotifySegment{false};
+    uint64_t m_notifyAddress{0};
+    uint32_t m_notifyToken{0};
+    uint64_t m_notifyData{0};
 };
 
 /**

@@ -97,7 +97,9 @@ void UbApp::SendTraffic(TrafficRecord record)
         if (threadId >= ldst->GetThreadNum()) {
             threadId = threadId % ldst->GetThreadNum();
         }
-    } else if (record.opType == "URMA_WRITE") {
+    } else if (record.opType == "URMA_WRITE" ||
+               record.opType == "URMA_WRITE_NOTIFY" ||
+               record.opType == "URMA_READ") {
         // URMA发送
         Ptr<UbFunction> ubFunc = GetNode()->GetObject<UbController>()->GetUbFunction();
         bool jettyExist = ubFunc->IsJettyExists(m_jettyNum);
@@ -119,7 +121,22 @@ void UbApp::SendTraffic(TrafficRecord record)
             WqeTaskStartsNotify(GetNode()->GetId(), m_jettyNum, record.taskId);
             NS_LOG_INFO("[APPLICATION INFO] taskId: " << record.taskId << ",start time:" << 
                 Simulator::Now().GetNanoSeconds() << "ns");
-            Ptr<UbWqe> wqe = ubFunc->CreateWqe(record.sourceNode, record.destNode, record.dataSize, record.taskId);
+            TaOpcode opcode = TaOpcode::TA_OPCODE_WRITE;
+            auto it = TaOpcodeMap.find(record.opType);
+            if (it != TaOpcodeMap.end()) {
+                opcode = it->second;
+            }
+            Ptr<UbWqe> wqe = ubFunc->CreateWqe(record.sourceNode,
+                                              record.destNode,
+                                              record.dataSize,
+                                              record.taskId,
+                                              opcode);
+            if (opcode == TaOpcode::TA_OPCODE_WRITE_NOTIFY) {
+                NS_ASSERT_MSG(record.hasNotify, "Write_with_notify requires notify metadata");
+                wqe->EnableNotify(record.notifyAddr, record.notifyToken, record.notifyData);
+            } else if (opcode == TaOpcode::TA_OPCODE_READ) {
+                wqe->SetReadAddress(record.readAddr);
+            }
             ubFunc->PushWqeToJetty(wqe, m_jettyNum);
         }
         m_jettyNum++; // m_jettyNum 在client里是唯一的，不重复的

@@ -24,6 +24,11 @@ struct TrafficRecord
     string delay;
     int phaseId;
     vector<uint32_t> dependOnPhases;
+    bool hasNotify = false;
+    uint64_t notifyAddr = 0;
+    uint32_t notifyToken = 0;
+    uint64_t notifyData = 0;
+    uint64_t readAddr = 0;
 };
 
 constexpr long DEFAULT_PORT_BUFFER_SIZE = 2097152;

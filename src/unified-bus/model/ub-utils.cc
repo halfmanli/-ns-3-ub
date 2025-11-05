@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "ub-utils.h"
+#include <algorithm>
+#include <cctype>
+#include <iomanip>
 
 namespace utils {
     
@@ -161,6 +164,17 @@ inline void UbUtils::TpWqeSegmentCompletesNotify(uint32_t nodeId, uint32_t taskI
 {
     std::ostringstream oss;
     oss << "WQE Segment Completes,taskId: " << taskId << " TASSN: " << taSsn;
+    string info = oss.str();
+    string fileName = trace_path + "runlog/TaskTrace_node_" + to_string(nodeId) + ".tr";
+    PrintTraceInfo(fileName, info);
+}
+
+inline void UbUtils::TpNotifyCommit(uint32_t nodeId, uint32_t taskId, uint64_t addr, uint64_t data)
+{
+    std::ostringstream oss;
+    oss << "Notify Commit,taskId: " << taskId
+        << " Addr: 0x" << std::hex << addr
+        << " Data: 0x" << data << std::dec;
     string info = oss.str();
     string fileName = trace_path + "runlog/TaskTrace_node_" + to_string(nodeId) + ".tr";
     PrintTraceInfo(fileName, info);
@@ -692,6 +706,33 @@ void UbUtils::SetRecord(int fieldCount, string field, TrafficRecord &record)
             }
             break;
         }
+        case FIELDCOUNT::HASNOTIFY: {
+            string lower = field;
+            std::transform(lower.begin(), lower.end(), lower.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            record.hasNotify = (lower == "1" || lower == "true" || lower == "yes");
+            break;
+        }
+        case FIELDCOUNT::NOTIFYADDR:
+            if (!field.empty()) {
+                record.notifyAddr = std::stoull(field, nullptr, 0);
+            }
+            break;
+        case FIELDCOUNT::NOTIFYTOKEN:
+            if (!field.empty()) {
+                record.notifyToken = static_cast<uint32_t>(std::stoul(field, nullptr, 0));
+            }
+            break;
+        case FIELDCOUNT::NOTIFYDATA:
+            if (!field.empty()) {
+                record.notifyData = std::stoull(field, nullptr, 0);
+            }
+            break;
+        case FIELDCOUNT::READADDR:
+            if (!field.empty()) {
+                record.readAddr = std::stoull(field, nullptr, 0);
+            }
+            break;
     }
 }
 
@@ -779,6 +820,7 @@ void UbUtils::TopoTraceConnect()
                     tp->TraceConnectWithoutContext("WqeSegmentSendsNotify", MakeCallback(TpWqeSegmentSendsNotify));
                     tp->TraceConnectWithoutContext(
                         "WqeSegmentCompletesNotify", MakeCallback(TpWqeSegmentCompletesNotify));
+                    tp->TraceConnectWithoutContext("NotifyCommit", MakeCallback(TpNotifyCommit));
                     if (recordTraceEnabled) {
                         tp->TraceConnectWithoutContext("TpRecvNotify", MakeCallback(TpRecvNotify));
                     }

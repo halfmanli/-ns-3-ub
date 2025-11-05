@@ -48,8 +48,8 @@ public:
 
     inline static map<std::string, std::ofstream *> files;  // 存储文件名和对应的文件句柄
 
-    GlobalValue g_fault_enable =
-    GlobalValue("UB_FAULT_ENABLE", "fault moudle enabled", BooleanValue(false), MakeBooleanChecker());
+    inline static GlobalValue g_fault_enable =
+        GlobalValue("UB_FAULT_ENABLE", "fault moudle enabled", BooleanValue(false), MakeBooleanChecker());
     
     void PrintTimestamp(const std::string &message);
 
@@ -94,7 +94,12 @@ private:
        PRIORITY,
        DELAY,
        PHASEID,
-       DEPENDONPHASES
+       DEPENDONPHASES,
+       HASNOTIFY,
+       NOTIFYADDR,
+       NOTIFYTOKEN,
+       NOTIFYDATA,
+       READADDR
     };
 
     struct NodeEle {
@@ -116,17 +121,20 @@ private:
     bool isTest = false;
     
     // 设置Trace全局变量
-    GlobalValue g_task_enable = GlobalValue("UB_TRACE_ENABLE", "enable trace", BooleanValue(false), MakeBooleanChecker());
+    inline static GlobalValue g_task_enable =
+        GlobalValue("UB_TRACE_ENABLE", "enable trace", BooleanValue(false), MakeBooleanChecker());
 
-    GlobalValue g_parse_enable = GlobalValue("UB_PARSE_TRACE_ENABLE", "enable parse trace", BooleanValue(false), MakeBooleanChecker());
+    inline static GlobalValue g_parse_enable =
+        GlobalValue("UB_PARSE_TRACE_ENABLE", "enable parse trace", BooleanValue(false), MakeBooleanChecker());
 
-    GlobalValue g_record_pkt_trace_enable = GlobalValue("UB_RECORD_PKT_TRACE", "enable record all packet trace", BooleanValue(false), MakeBooleanChecker());
+    inline static GlobalValue g_record_pkt_trace_enable =
+        GlobalValue("UB_RECORD_PKT_TRACE", "enable record all packet trace", BooleanValue(false), MakeBooleanChecker());
 
-    GlobalValue g_python_script_path = 
-    GlobalValue("UB_PYTHON_SCRIPT_PATH", 
-                "Path to parse_trace.py script (REQUIRED - must be set by user)", 
-                StringValue("/path/to/ns-3-ub-tools/trace_analysis/parse_trace.py"), 
-                MakeStringChecker());
+    inline static GlobalValue g_python_script_path =
+        GlobalValue("UB_PYTHON_SCRIPT_PATH",
+                    "Path to parse_trace.py script (REQUIRED - must be set by user)",
+                    StringValue("/path/to/ns-3-ub-tools/trace_analysis/parse_trace.py"),
+                    MakeStringChecker());
     
     static string Among(string s, string ts);
 
@@ -147,6 +155,8 @@ private:
     static void TpWqeSegmentSendsNotify(uint32_t nodeId, uint32_t taskId, uint32_t taSsn);
 
     static void TpWqeSegmentCompletesNotify(uint32_t nodeId, uint32_t taskId, uint32_t taSsn);
+
+    static void TpNotifyCommit(uint32_t nodeId, uint32_t taskId, uint64_t addr, uint64_t data);
 
     static void TpRecvNotify(uint32_t packetUid, uint32_t psn, uint32_t src, uint32_t dst, uint32_t srcTpn, uint32_t dstTpn, PacketType type, uint32_t size, uint32_t taskId, UbPacketTraceTag traceTag);
 

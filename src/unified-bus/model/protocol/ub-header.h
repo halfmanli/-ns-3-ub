@@ -708,6 +708,39 @@ private:
 
 /**
  * \ingroup ub-header
+ * \brief UB Notify Extended Transaction Header (NTFETAH)
+ */
+class UbNotifyExtTah : public Header {
+public:
+    UbNotifyExtTah();
+    virtual ~UbNotifyExtTah();
+
+    static TypeId GetTypeId(void);
+    TypeId GetInstanceTypeId(void) const override;
+    void Print(std::ostream &os) const override;
+    void Serialize(Buffer::Iterator start) const override;
+    uint32_t Deserialize(Buffer::Iterator start) override;
+    uint32_t GetSerializedSize(void) const override;
+
+    void SetNotifyAddress(uint64_t addr);
+    void SetNotifyToken(uint32_t tokenId);
+    void SetNotifyData(uint64_t data);
+
+    uint64_t GetNotifyAddress() const;
+    uint32_t GetNotifyToken() const;
+    uint64_t GetNotifyData() const;
+
+private:
+    uint64_t m_notifyAddress{0};
+    uint32_t m_notifyToken{0};
+    uint64_t m_notifyData{0};
+
+    static const uint32_t totalHeaderSize = 20;
+    static const uint32_t maxTokenId = 0xFFFFF;
+};
+
+/**
+ * \ingroup ub-header
  * \brief UB Memory Access Extended Transaction Header (MAETAH)
  *
  * 报文头格式：总计12字节 (96位) - 精简版本
