@@ -205,7 +205,7 @@ void UbLdstApi::RecvDataPacket(Ptr<Packet> packet)
     sw->AddPktToVoq(ackp, destPort, linkPacketHeader.GetPacketVL(), destPort);
 
     NS_LOG_DEBUG("[UbLdstApi RecvDataPacket] Send Ack. NodeId: " << m_nodeId << " PacketUid: "
-                  << ackp->GetUid() << "packetSize: " << ackp ->GetSize() << " destPort: " << destPort);
+                  << ackp->GetUid() << " packetSize: " << ackp->GetSize() << " destPort: " << destPort);
     if (m_pktTraceEnabled) {
         UbFlowTag flowTag;
         packet->PeekPacketTag(flowTag);
@@ -255,7 +255,7 @@ void UbLdstApi::SetUsePacketSpray(bool usePacketSpray)
 
 void UbLdstApi::SetUseShortestPaths(bool useShortestPaths)
 {
-    m_useShortestPaths = useShortestPaths
+    m_useShortestPaths = useShortestPaths;
 }
 
 void UbLdstApi::LdstRecvNotify(uint32_t packetUid, uint32_t src, uint32_t dst,

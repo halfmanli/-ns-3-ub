@@ -144,7 +144,7 @@ private:
                                        uint32_t tpMsn, uint32_t psn, uint32_t sPort);
 
     static void TpLastPacketReceivesNotify(uint32_t nodeId, uint32_t srcTpn, uint32_t dstTpn,
-                                           uint32_t tpMsn, int32_t psn, uint32_t dPort);
+                                           uint32_t tpMsn, uint32_t psn, uint32_t dPort);
 
     static void TpWqeSegmentSendsNotify(uint32_t nodeId, uint32_t taskId, uint32_t taSsn);
 

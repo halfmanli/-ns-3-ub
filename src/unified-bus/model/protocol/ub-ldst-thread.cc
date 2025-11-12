@@ -82,7 +82,7 @@ void UbLdstThread::PushTaskSegment(Ptr<UbLdstTaskSegment> taskSegment)
     } else if (taskSegment->GetType() == UbMemOperationType::LOAD) {
         taskSegment->SetPacketInfo(m_loadReqSize, m_loadRspLength);
     } else {
-        NS_ASSERT_MSG(0, "task type is wrong")
+        NS_ASSERT_MSG(0, "task type is wrong");
     }
     auto taskSegmentId = taskSegment->GetTaskSegmentId();
     m_waitingAckNum[taskSegmentId] = taskSegment->GetPsnSize();

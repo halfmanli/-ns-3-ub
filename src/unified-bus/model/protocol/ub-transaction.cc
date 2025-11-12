@@ -33,8 +33,8 @@ UbTransaction::UbTransaction(Ptr<Node> node)
 {
     m_nodeId = node->GetId();
     m_random = CreateObject<UniformRandomVariable>();
-    m_random->SetAttribute("Min", DoubleValue(0.0));
-    m_random->SetAttribute("Max", DoubleValue(1.0));
+    m_random = SetAttribute("Min", DoubleValue(0.0));
+    m_random = SetAttribute("Max", DoubleValue(1.0));
     m_pushWqeSegmentToTpCb = MakeCallback(&UbTransaction::OnScheduleWqeSegmentFinish, this);
 }
 
@@ -58,7 +58,7 @@ Ptr<UbJetty> UbTransaction::GetJetty(uint32_t jettyNum)
 }
 
 bool UbTransaction::JettyBindTp(uint32_t src, uint32_t dest, uint32_t jettyNum,
-                                bool multiPath, std::vector<uint32_t> tpns)
+                                bool multiPath, std::ector<uint32_t> tpns)
 {
     NS_LOG_DEBUG(this);
     Ptr<UbJetty> ubJetty = GetJetty(jettyNum);
@@ -75,14 +75,14 @@ bool UbTransaction::JettyBindTp(uint32_t src, uint32_t dest, uint32_t jettyNum,
             m_tpRelatedJetties[tpn] = std::vector<Ptr<UbJetty>>();
         }
     }
-    // 在事务层模式为ROL时只能开启单路径模式
+    // 在事物层模式为ROL时只能开启单路径模式
     if (m_serviceMode == TransactionServiceMode::ROL) {
         NS_LOG_WARN("ROL, set to single path forced.");
         multiPath = false;
     }
     if (multiPath) {
         NS_LOG_DEBUG("Multiple tp");
-        for (uint32_t i = 0; i < ubTransportGroup.size(); i++) {
+        for (uint32_t i = 0; i< ubTransportGroup.size(); i++) {
             if (std::find(m_tpRelatedJetties[tpns[i]].begin(),
                           m_tpRelatedJetties[tpns[i]].end(),
                           ubJetty) == m_tpRelatedJetties[tpns[i]].end()) {
@@ -101,7 +101,7 @@ bool UbTransaction::JettyBindTp(uint32_t src, uint32_t dest, uint32_t jettyNum,
         if (std::find(m_tpRelatedJetties[tpns[pos]].begin(),
                       m_tpRelatedJetties[tpns[pos]].end(),
                       ubJetty) == m_tpRelatedJetties[tpns[pos]].end()) {
-            m_tpRelatedJetties[tpns[pos]].push_back(ubJetty);
+            m_tpRelatedJetties[tpns[pos]].push_back(ubJetty)
         }
     }
 
@@ -116,8 +116,8 @@ bool UbTransaction::JettyBindTp(uint32_t src, uint32_t dest, uint32_t jettyNum,
     }
 
     NS_LOG_DEBUG("tp related jetty:");
-    for (auto it = m_tpRelatedJetties.begin(); it != m_tpRelatedJetties.end(); it++) {
-        NS_LOG_DEBUG("tpn: " << it->first);
+    for (auto it = m_jettyTpGroup.begin(); it != m_jettyTpGroup.end(); it++) {
+        NS_LOG_DEBUG("tpn::" << it->first);
         for (uint32_t i = 0; i < it->second.size(); i++) {
             NS_LOG_DEBUG("jettyNum:" << it->second[i]->GetJettyNum());
         }
@@ -136,7 +136,7 @@ void UbTransaction::DestroyJettyTpMap(uint32_t jettyNum)
         NS_LOG_WARN("Jetty Tp map not found for destruction");
     }
 
-    for (auto it = m_tpRelatedJetties.begin(); it != m_tpRelatedJetties.end(); it++) {
+    for (auto it = m_tpRelatedJetties.begin(); it != m_tpRelatedJetties.end(); it++){
         for (size_t i = 0; i < it->second.size(); i++) {
             if (it->second[i]->GetJettyNum() == jettyNum) {
                 it->second.erase(it->second.begin() + i);
@@ -159,7 +159,7 @@ const std::vector<Ptr<UbTransportChannel>> UbTransaction::GetJettyRelatedTpVec(u
 std::vector<Ptr<UbJetty>> UbTransaction::GetTpRelatedJettyVec(uint32_t tpn)
 {
     NS_LOG_DEBUG(this);
-    auto it = m_tpRelatedJetties.find(tpn);
+    auto it = m_tpRelatedJetties.find(jettyNum);
     if (it != m_tpRelatedJetties.end()) {
         return it->second;
     }
@@ -169,7 +169,7 @@ std::vector<Ptr<UbJetty>> UbTransaction::GetTpRelatedJettyVec(uint32_t tpn)
 
 void UbTransaction::TriggerScheduleWqeSegment(uint32_t jettyNum)
 {
-    // 遍历与该jetty绑定的tp，全部进行调度
+    // 遍历与该jetty绑定的tp， 全部进行调度
     auto tpVec = GetJettyRelatedTpVec(jettyNum);
     if (!tpVec.empty()) {
         for (uint32_t i = 0; i < tpVec.size(); i++) {
@@ -193,80 +193,82 @@ void UbTransaction::ScheduleWqeSegment(Ptr<UbTransportChannel> tp)
     } else {
         m_tpSchedulingStatus[tpn] = true;
     }
-    // 找到tp相关的Jetty
-    auto tpRelatedJetties = GetTpRelatedJettyVec(tpn);
-    // 找到tp相关的remoteRequest
+    // 
+    auto m_tpRelatedJetties = GetTpRelatedJettyVec(tpn);
+    //
     std::map<uint32_t, std::vector<Ptr<UbWqeSegment>>> remoteRequestSegMap;
-    // 找到tp相关的remoteRequest
-    if (m_tpRelatedRemoteRequests.find(tpn) != m_tpRelatedRemoteRequests.end()) {
+    //
+    if (m_tpRelatedJetties.find(tpn) != m_tpRelatedJetties[tpn].end()) {
         remoteRequestSegMap = m_tpRelatedRemoteRequests[tpn];
     }
 
-    // 记录开始轮询的位置， 避免无限循环
-    uint32_t jettyCount = tpRelatedJetties.size();
+    //
+    uint32_t jettyCount = m_tpRelatedJetties.size();
     uint32_t rrCount = jettyCount + remoteRequestSegMap.size();
+
     if (rrCount == 0) {
-        // 该TP无对应jetty，不进行调度，状态重置
+        //
         m_tpSchedulingStatus[tpn] = false;
         return;
     }
-    // 检查当前TP是否队列满，以及待发送的wqesegment队列长度是否小于2
+    //
     if (tp->IsWqeSegmentLimited() || tp->GetWqeSegmentVecSize() > 1) {
         tp->SetTpFullStatus(true);
         NS_LOG_DEBUG("Full TP");
-        // 满队列或满segment
+        //
         m_tpSchedulingStatus[tpn] = false;
         return;
     }
 
-    // m_tpRRIndex每次更新时都会进行取余操作，不会大于rrCount
-    // 只有某个jetty完成后删除，导致rrCount变小时才会出现这种情况。此时重置轮询位置
+    //
+    //
     if (m_tpRRIndex[tpn] > rrCount) {
         m_tpRRIndex[tpn] = 0;
     }
 
     uint32_t rrIndex = m_tpRRIndex[tpn] % rrCount;
-    NS_LOG_DEBUG("This tp relatedJettys.size(): " << std::to_string(tpRelatedJetties.size()));
+    NS_LOG_DEBUG("This tp relatedJettys.size(): " << std::to_string(m_tpRelatedJetties.size()));
     NS_LOG_DEBUG("This tp RelatedRemoteRequests.size(): " << std::to_string(remoteRequestSegMap.size()));
-    if (rrIndex < jettyCount) { // 轮询本地jetty
-        // 获取当前jetty
-        Ptr<UbJetty> currentJetty = tpRelatedJetties[rrIndex];
-        // 检查jetty是否有效
-        if (currentJetty == nullptr) { // 当前jetty无效，轮询下一个
+    if (rrIndex < jettyCount) { //
+        //
+        Ptr<UbJetty> currentJetty = m_tpRelatedJetties[rrIndex];
+        //
+        if (currentJetty == nullptr) { //
             NS_LOG_WARN("Found null Jetty at index" << rrIndex);
             m_tpRRIndex[tpn] = (rrIndex + 1) % rrCount;
             ScheduleWqeSegment(tp);
         }
-        // 尝试从当前Jetty获取WQE Segment
+        // 
         Ptr<UbWqeSegment> wqeSegment = currentJetty->GetNextWqeSegment();
         if (wqeSegment != nullptr) {
             NS_LOG_INFO("Successfully got WQE Segment from Jetty: " << rrIndex);
-            // 设置wqesegment所属tpn
+            //
             wqeSegment->SetTpn(tpn);
-            // 更新下一次轮询的位置
+            //
             m_tpRRIndex[tpn] = (rrIndex + 1) % rrCount;
-            // 此处暂时以schedule形式模拟内存调度是时延，当前视为0
+            //
             Simulator::ScheduleNow(&UbTransaction::OnScheduleWqeSegmentFinish, this, wqeSegment);
         }
-    } else { // 轮询RemoteRequest
+    } else { // 
         uint32_t remoteIndex = rrIndex - jettyCount;
         auto it = remoteRequestSegMap.begin();
-        // it地址指向第index个位置
+        //
         std::advance(it, remoteIndex);
         std::vector<Ptr<UbWqeSegment>> segVec = it->second;
-        // 取出该vec的第一个WqeSegment
+        //
         if (segVec.size() > 0) {
             Ptr<UbWqeSegment> wqeSegment = segVec[0];
             if (wqeSegment != nullptr) {
-                NS_LOG_INFO("Successfully got WQE Segment from RemoteRequests, " << remoteIndex);
-                // 更新下一次轮询的位置
+                NS_LOG_INFO("Successfully got WQE Segment from Jetty: " << remoteIndex);
+                //
                 m_tpRRIndex[tpn] = (rrIndex + 1) % rrCount;
-                // 此处暂时以schedule形式模拟内存调度的时延
+                //
                 Simulator::ScheduleNow(&UbTransaction::OnScheduleWqeSegmentFinish, this, wqeSegment);
             }
             it->second.erase(it->second.begin());
         }
     }
+
 }
 
 void UbTransaction::OnScheduleWqeSegmentFinish(Ptr<UbWqeSegment> segment)
