@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include "ub-ldst-thread.h"
-#include "ub-ldst-api.h"
+#include "ns3/ub-ldst-thread.h"
+#include "ns3/ub-ldst-api.h"
 
 #include "ns3/ub-queue-manager.h"
 #include "ns3/ub-routing-process.h"

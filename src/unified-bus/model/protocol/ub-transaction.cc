@@ -217,7 +217,7 @@ void UbTransaction::ScheduleWqeSegment(Ptr<UbTransportChannel> tp)
 
     Ptr<UbWqeSegment> wqeSegment = nullptr;
     // 从tpRRIndex开始轮询，找到第一个非空且可以拿到wqesegment的jetty，获取wqesegment
-    for (uint32_t i = 0; i < rrCount i++) {
+    for (uint32_t i = 0; i < rrCount; i++) {
         uint32_t rrIndex = (m_tpRRIndex[tpn] + i) % rrCount;
         if (rrIndex < jettyCount) { // 轮询本地jetty
             // 获取当前jetty
@@ -296,13 +296,13 @@ void UbTransaction::TriggerTpTransmit(uint32_t jettyNum)
 bool UbTransaction::IsOrderedByInitiator(uint32_t jettyNum, Ptr<UbWqe> wqe)
 {
     if (m_serviceMode.find(jettyNum) != m_serviceMode.end()) { 
-        if (m_serviceMode[jettyNum] == TransactionServiceMode::ROI) 
+        if (m_serviceMode[jettyNum] == TransactionServiceMode::ROI) {
             switch (wqe->GetOrderType()) {
                 case OrderType::ORDER_NO:
                 case OrderType::ORDER_RELAX:
                     return true;
                 case OrderType::ORDER_STRONG:
-                    if (w_wqeVector[jettyNum].size() < 1) {
+                    if (m_wqeVector[jettyNum].size() < 1) {
                         NS_LOG_DEBUG("jettyNum:" << jettyNum << "No record, finish before or not add.");
                         return true;
                     } else {
@@ -324,7 +324,7 @@ void UbTransaction::SetTransactionServiceMode(uint32_t jettyNum, TransactionServ
 {
     m_serviceMode[jettyNum] = mode;
     // ROI模式下且wqeVector中尚无该jetty的记录，则新建
-    if (mode == TranscationServiceMode::ROI && m_wqeVector.find(jettyNum) == m_vector.end()) {
+    if (mode == TransactionServiceMode::ROI && m_wqeVector.find(jettyNum) == m_wqeVector.end()) {
         m_wqeVector[jettyNum] = std::vector<uint32_t>();
     }
 }
@@ -365,7 +365,7 @@ void UbTransaction::AddWqe(uint32_t jettyNum, Ptr<UbWqe> wqe)
         }
     } else {
         SetTransactionServiceMode(jettyNum, TransactionServiceMode::ROI);
-        AddWqe(jetty, wqe);
+        AddWqe(jettyNum, wqe);
     }
 }
 
@@ -414,7 +414,7 @@ void UbTransaction::DoDispose()
     for (auto &it : m_wqeVector) {
         it.second.clear();
     }
-    wqeVector.clear()
+    m_wqeVector.clear()
     Object::DoDispose();
 }
 
