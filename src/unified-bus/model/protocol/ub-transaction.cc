@@ -198,14 +198,13 @@ void UbTransaction::ScheduleWqeSegment(Ptr<UbTransportChannel> tp)
     // 找到tp相关的remoteRequest
     std::map<uint32_t, std::vector<Ptr<UbWqeSegment>>> remoteRequestSegMap;
     // 找到tp相关的remoteRequest
-    if (m_tpRelatedRemoteRequests.find(tpn) != m_tpRelatedRemoteRequests[tpn].end()) {
+    if (m_tpRelatedRemoteRequests.find(tpn) != m_tpRelatedRemoteRequests.end()) {
         remoteRequestSegMap = m_tpRelatedRemoteRequests[tpn];
     }
 
     // 记录开始轮询的位置， 避免无限循环
     uint32_t jettyCount = tpRelatedJetties.size();
     uint32_t rrCount = jettyCount + remoteRequestSegMap.size();
-
     if (rrCount == 0) {
         // 该TP无对应jetty，不进行调度，状态重置
         m_tpSchedulingStatus[tpn] = false;
@@ -252,7 +251,7 @@ void UbTransaction::ScheduleWqeSegment(Ptr<UbTransportChannel> tp)
     } else { // 轮询RemoteRequest
         uint32_t remoteIndex = rrIndex - jettyCount;
         auto it = remoteRequestSegMap.begin();
-        // it地址只想第index个位置
+        // it地址指向第index个位置
         std::advance(it, remoteIndex);
         std::vector<Ptr<UbWqeSegment>> segVec = it->second;
         // 取出该vec的第一个WqeSegment

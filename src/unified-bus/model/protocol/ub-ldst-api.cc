@@ -37,7 +37,7 @@ TypeId UbLdstApi::GetTypeId(void)
 UbLdstApi::UbLdstApi()
 {
     BooleanValue val;
-    if (GlobalValueByNameFailSafe("UB_RECORD_PKT_TRACE", val)) {
+    if (GlobalValue::GetValueByNameFailSafe("UB_RECORD_PKT_TRACE", val)) {
         GlobalValue::GetValueByName("UB_RECORD_PKT_TRACE", val);
         m_pktTraceEnabled = val.Get();
     } else {
@@ -83,7 +83,7 @@ void UbLdstApi::SendPacket(Ptr<UbLdstTaskSegment> taskSegment, Ptr<Packet> packe
     uint16_t destPort = outPort;
     sw->AddPktToVoq(packet, destPort, taskSegment->GetPriority(), destPort);
     Ptr<UbPort> port = DynamicCast<UbPort>(node->GetDevice(destPort));
-    Simulator::ScheduleNow(&UbPort::TriggerTrransmit, port);
+    Simulator::ScheduleNow(&UbPort::TriggerTransmit, port);
 }
 
 Ptr<Packet> UbLdstApi::GenDataPacket(Ptr<UbLdstTaskSegment> taskSegment)
@@ -181,7 +181,7 @@ void UbLdstApi::RecvDataPacket(Ptr<Packet> packet)
     ackp->AddHeader(caTaHeader);
     ackp->AddHeader(memHeader);
     UbDataLink::GenPacketHeader(ackp, false, true, linkPacketHeader.GetCreditTargetVL(), linkPacketHeader.GetPacketVL(),
-                                linkPakcetHeader.GetLoadBalanceMode(), linkPacketHeader.GetRoutingPolicy(),
+                                linkPacketHeader.GetLoadBalanceMode(), linkPacketHeader.GetRoutingPolicy(),
                                 UbDatalinkHeaderConfig::PACKET_UB_MEM);
 
     RoutingKey rtKey;
@@ -219,9 +219,9 @@ void UbLdstApi::RecvDataPacket(Ptr<Packet> packet)
     triggerPort->TriggerTransmit(); // 触发发送
 }
 
-void UbLdstApi::RecvResponse(Ptr<Packet> p)
+void UbLdstApi::RecvResponse(Ptr<Packet> packet)
 {
-    if (p == nullptr) {
+    if (packet == nullptr) {
         NS_LOG_ERROR("in RecvResponse, packet is null");
         return;
     }
@@ -230,9 +230,9 @@ void UbLdstApi::RecvResponse(Ptr<Packet> p)
     UbDatalinkPacketHeader linkPacketHeader;
     UbCna16NetworkHeader memHeader;
     UbCompactAckTransactionHeader caTaHeader;
-    p->RemoveHeader(linkPacketHeader);
-    p->RemoveHeader(memHeader);
-    p->RemoveHeader(caTaHeader);
+    packet->RemoveHeader(linkPacketHeader);
+    packet->RemoveHeader(memHeader);
+    packet->RemoveHeader(caTaHeader);
 
     if (m_pktTraceEnabled) {
         UbFlowTag flowTag;
@@ -259,7 +259,7 @@ void UbLdstApi::SetUseShortestPaths(bool useShortestPaths)
 }
 
 void UbLdstApi::LdstRecvNotify(uint32_t packetUid, uint32_t src, uint32_t dst,
-                        PacketType type, uint32_t size, uint32_t taskId, UbPacketTraceTag traceTag)
+                               PacketType type, uint32_t size, uint32_t taskId, UbPacketTraceTag traceTag)
 {
     m_ldstRecvNotify(packetUid, src, dst, type, size, taskId, traceTag);
 }

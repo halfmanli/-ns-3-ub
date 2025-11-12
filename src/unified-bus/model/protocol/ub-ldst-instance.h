@@ -34,7 +34,7 @@ private:
     void LastPacketSendsNotify(uint32_t nodeId, uint32_t memTaskId);
     std::unordered_map<uint32_t, std::vector<Ptr<UbLdstTaskSegment>>> m_taskToSegmentMap  // taskid -> taskSegments
     std::vector<Ptr<UbLdstThread>> m_threads;
-    std::unordered_map<uint32_t, uint32_t> m_taskSegmentCompleteNum;
+    std::unordered_map<uint32_t, uint32_t> m_taskSegmentCompletedNum;
     std::unordered_map<uint32_t, Ptr<UbLdstTaskSegment>> m_taskSegmentsMap;
     uint32_t m_currentTaskId = 0;
     uint32_t m_threadNum = 0;

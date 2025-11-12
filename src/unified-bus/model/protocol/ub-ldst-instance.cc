@@ -58,7 +58,7 @@ void UbLdstInstance::Init(uint32_t nodeId)
     for (uint32_t threadId = 0; threadId < m_threadNum; threadId++) {
         auto ldstThread = CreateObject<UbLdstThread>();
         ldstThread->SetNode(nodeId);
-        ldstthread->SetThreadId(threadId);
+        ldstThread->SetThreadId(threadId);
         m_threads.push_back(ldstThread);
     }
 }
@@ -68,13 +68,13 @@ void UbLdstInstance::DoDispose()
     m_threads.clear();
 }
 
-void UbLdstInstance::SetClientCaallback(Callback<void, uint32_t> cb)
+void UbLdstInstance::SetClientCallback(Callback<void, uint32_t> cb)
 {
     FinishCallback = cb;
 }
 
-void UbLdstInstance::HandleLdstTask(uint32_t src, uint32_t dest, uint32_t size, uint32_t taskId,
-                        UbMemOperationType type, const std::vector<uint32_t> &threadIds, uint64_t address)
+void UbLdstInstance::HandleLdstTask(uint32_t src, uint32_t dest, uint32_t length, uint32_t taskId,
+                                    UbMemOperationType type, const std::vector<uint32_t> &threadIds, uint64_t address)
 {
     uint32_t threadsNum = threadIds.size();
     // 将数据均分下发给thread
@@ -82,7 +82,7 @@ void UbLdstInstance::HandleLdstTask(uint32_t src, uint32_t dest, uint32_t size, 
 
     FirstPacketSendsNotify(this->GetObject<Node>()->GetId(), taskId);
     MemTaskStartsNotify(this->GetObject<Node>()->GetId(), taskId);
-    for (uint32_t i = 0; i< threadsNum; i++) {
+    for (uint32_t i = 0; i < threadsNum; i++) {
         uint32_t segmentSize = partSize;
         if (i == threadsNum - 1) {
             segmentSize += length - partSize * threadsNum;
@@ -98,8 +98,8 @@ void UbLdstInstance::HandleLdstTask(uint32_t src, uint32_t dest, uint32_t size, 
         taskSegment->SetType(type);
         taskSegment->SetThreadId(threadId);
         m_taskToSegmentMap[taskId].push_back(taskSegment);
-        m_taskSegmetnsMap[m_currentTaskId] = taskSegment;
-        m_taskSegmetnCompletedNum[taskId] = 0;
+        m_taskSegmentsMap[m_currentTaskId] = taskSegment;
+        m_taskSegmentCompletedNum[taskId] = 0;
         m_currentTaskId++;
         Simulator::ScheduleNow(&UbLdstThread::PushTaskSegment, ldstThread, taskSegment);
     }
@@ -111,14 +111,14 @@ void UbLdstInstance::OnRecvAck(uint32_t taskSegmentId)
     if (taskSegment == nullptr) {
         NS_ASSERT_MSG(0, "taskSegment invalid!");
     }
-    uint32_t threadId = taskSegmetn->GetThreadId();
+    uint32_t threadId = taskSegment->GetThreadId();
     auto ldstThread = GetLdstThread(threadId);
-    Simulator::ScheduleNow(&UbLdstThread::UpdataTask, ldstThread, taskSegment);
+    Simulator::ScheduleNow(&UbLdstThread::UpdateTask, ldstThread, taskSegment);
 }
 
 void UbLdstInstance::OnTaskSegmentCompleted(uint32_t taskId)
 {
-    m_taskSegmetnCompletedNum[taskId]++;
+    m_taskSegmentCompletedNum[taskId]++;
     if (m_taskSegmentCompletedNum[taskId] == m_taskToSegmentMap[taskId].size()) {
         LastPacketACKsNotify(this->GetObject<Node>()->GetId(), taskId);
         MemTaskCompletesNotify(this->GetObject<Node>()->GetId(), taskId);

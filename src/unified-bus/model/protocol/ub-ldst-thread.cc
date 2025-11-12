@@ -125,7 +125,7 @@ void UbLdstThread::HandleStoreTask()
 {
     NS_LOG_DEBUG("[UbLdstThread HandleStoreTask]");
     while (m_storeOutstanding > 0) {
-        Ptr<LdstTaskSegment> taskSegment = nullptr;
+        Ptr<UbLdstTaskSegment> taskSegment = nullptr;
         while (!m_storeQueue.empty()) {
             taskSegment = m_storeQueue.front();
             if (taskSegment->PeekNextDataSize() == 0) {

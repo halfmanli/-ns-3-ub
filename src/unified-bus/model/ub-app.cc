@@ -86,7 +86,7 @@ void UbApp::SendTraffic(TrafficRecord record)
         } else if (record.opType == "MEM_LOAD") {
             type = UbMemOperationType::LOAD;
         }
-        auto ldstInstance = GetNode()->GetObject<UbLdstInstance>()
+        auto ldstInstance = GetNode()->GetObject<UbLdstInstance>()；
         Ptr<UbFunction> ubFunc = GetNode()->GetObject<UbController>()->GetUbFunction();
         SetFinishCallback(MakeCallback(&UbApp::OnMemTaskCompleted, this), ldstInstance);
         NS_LOG_INFO("MEM Task Starts, taskId: " << record.taskId);

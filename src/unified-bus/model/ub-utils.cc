@@ -849,7 +849,7 @@ void UbUtils::TopoTraceConnect()
                 ldstInstance->TraceConnectWithoutContext(
                     "LastPacketSendsNotify", MakeCallback(LdstThreadLastPacketSendsNotify));
             }
-            if (recordTraceEnable) {
+            if (recordTraceEnabled) {
                 auto ldstApi = ubCtrl->GetUbFunction()->GetUbLdstApi();
                 ldstApi->TraceConnectWithoutContext("LdstRecvNotify", MakeCallback(LdstRecvNotify));
             }
