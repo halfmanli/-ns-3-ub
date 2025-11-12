@@ -1,7 +1,4 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#ifndef UB_LDST_THREAD_H
-#define UB_LDST_THREAD_H
-
 #include "ub-ldst-thread.h"
 #include "ub-ldst-api.h"
 
@@ -163,7 +160,7 @@ void UbLdstThread::UpdateTask(Ptr<UbLdstTaskSegment> taskSegment)
                  << m_waitingAckNum[taskSegmentId]);
     if (m_waitingAckNum[taskSegmentId] == 0) {
         auto ldstInstance = NodeList::GetNode(m_nodeId)->GetObject<UbLdstInstance>();
-        ldstInstance->OnTaskSegmentCompleted(taskSegmentId);
+        ldstInstance->OnTaskSegmentCompleted(taskSegment->GetTaskId());
     }
     if (taskSegment->GetType() == UbMemOperationType::LOAD) {
         m_loadOutstanding++;
