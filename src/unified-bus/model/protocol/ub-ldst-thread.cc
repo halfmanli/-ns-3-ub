@@ -35,19 +35,19 @@ TypeId UbLdstThread::GetTypeId(void)
                                           MakeUintegerChecker<uint32_t>())
                             .AddAttribute("LoadResponseLength",
                                           "The payload size for a LOAD response is calculated as 64B * (2^length).",
-                                          UintegerValue(64),
+                                          UintegerValue(3),
                                           MakeUintegerAccessor(&UbLdstThread::m_loadRspLength),
-                                          MakeUintegerChecker<uint32_t>())
+                                          MakeUintegerChecker<uint32_t>(0, 7))
                             .AddAttribute("StoreRequestLength",
                                           "The payload size for a STORE request is calculated as 64B * (2^length).",
-                                          UintegerValue(64),
+                                          UintegerValue(3),
                                           MakeUintegerAccessor(&UbLdstThread::m_storeReqSize),
-                                          MakeUintegerChecker<uint32_t>())
+                                          MakeUintegerChecker<uint32_t>(0, 7))
                             .AddAttribute("LoadRequestSize",
                                           "Payload size (bytes) for each LOAD request.",
                                           UintegerValue(64),
                                           MakeUintegerAccessor(&UbLdstThread::m_loadReqSize),
-                                          MakeUintegerChecker<uint32_t>())
+                                          MakeUintegerChecker<uint32_t>());
 
     return tid;
 }
@@ -90,10 +90,10 @@ void UbLdstThread::PushTaskSegment(Ptr<UbLdstTaskSegment> taskSegment)
                  m_waitingAckNum[taskSegmentId]);
     if (taskSegment->GetType() == UbMemOperationType::LOAD) {
         m_loadQueue.push(taskSegment);
-        Simulator::ScheduleNow($UbLdstThread::HandleLoadTask, this);
+        Simulator::ScheduleNow(&UbLdstThread::HandleLoadTask, this);
     } else if (taskSegment->GetType() == UbMemOperationType::STORE) {
         m_storeQueue.push(taskSegment);
-        Simulator::ScheduleNow($UbLdstThread::HandleLoadStoreTask, this);
+        Simulator::ScheduleNow(&UbLdstThread::HandleStoreTask, this);
     }
 }
 
@@ -101,21 +101,21 @@ void UbLdstThread::HandleLoadTask()
 {
     NS_LOG_DEBUG("[UbLdstThread HandleLoadTask]");
     while (m_loadOutstanding > 0) {
-        Ptr<LdstTaskSegment> taskSegment = nullptr;
+        Ptr<UbLdstTaskSegment> taskSegment = nullptr;
         while (!m_loadQueue.empty()) {
-            taskSegement = m_loadQueue.front();
-            if (taskSegement->PeekNextDataSize() == 0) {
+            taskSegment = m_loadQueue.front();
+            if (taskSegment->PeekNextDataSize() == 0) {
                 m_loadQueue.pop();
-                taskSegement = nullptr;
+                taskSegment = nullptr;
             } else {
                 break;
             }
         }
-        if (taskSegement == nullptr) {
+        if (taskSegment == nullptr) {
             return;
         }
         auto node = NodeList::GetNode(m_nodeId);
-        auto ldstapi = node->GetObject<UbController>()->GetUbFunction->GetUbLdstApi();
+        auto ldstapi = node->GetObject<UbController>()->GetUbFunction()->GetUbLdstApi();
         m_loadOutstanding--;
         ldstapi->LdstProcess(taskSegment);
     }
@@ -127,19 +127,19 @@ void UbLdstThread::HandleStoreTask()
     while (m_storeOutstanding > 0) {
         Ptr<LdstTaskSegment> taskSegment = nullptr;
         while (!m_storeQueue.empty()) {
-            taskSegement = m_storeQueue.front();
-            if (taskSegement->PeekNextDataSize() == 0) {
+            taskSegment = m_storeQueue.front();
+            if (taskSegment->PeekNextDataSize() == 0) {
                 m_storeQueue.pop();
-                taskSegement = nullptr;
+                taskSegment = nullptr;
             } else {
                 break;
             }
         }
-        if (taskSegement == nullptr) {
+        if (taskSegment == nullptr) {
             return;
         }
         auto node = NodeList::GetNode(m_nodeId);
-        auto ldstapi = node->GetObject<UbController>()->GetUbFunction->GetUbLdstApi();
+        auto ldstapi = node->GetObject<UbController>()->GetUbFunction()->GetUbLdstApi();
         m_storeOutstanding--;
         ldstapi->LdstProcess(taskSegment);
     }
@@ -167,10 +167,10 @@ void UbLdstThread::UpdateTask(Ptr<UbLdstTaskSegment> taskSegment)
     }
     if (taskSegment->GetType() == UbMemOperationType::LOAD) {
         m_loadOutstanding++;
-        Simulator::ScheduleNow($UbLdstThread::HandleLoadTask, this);
+        Simulator::ScheduleNow(&UbLdstThread::HandleLoadTask, this);
     } else if (taskSegment->GetType() == UbMemOperationType::STORE) {
         m_storeOutstanding++;
-        Simulator::ScheduleNow($UbLdstThread::HandleStoreTask, this);
+        Simulator::ScheduleNow(&UbLdstThread::HandleStoreTask, this);
     }
 }
 } // namespace ns3

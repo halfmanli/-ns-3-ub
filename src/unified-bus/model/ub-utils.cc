@@ -14,7 +14,7 @@ void UbUtils::PrintTimestamp(const std::string &message)
     // 转换为本地时间结构
     std::tm localTime = *std::localtime(&nowTime);
 
-    NS_LOG_UNCOND("[" << std::put_time(&localTime, "%H:%M:%S") << "] "<< message);
+    NS_LOG_UNCOND("[" << std::put_time(&localTime, "%H:%M:%S") << "] " << message);
 }
 
 void UbUtils::ParseTrace(bool isTest)
@@ -226,14 +226,14 @@ void UbUtils::TpRecvNotify(uint32_t packetUid, uint32_t psn, uint32_t src, uint3
     PrintTraceInfoNoTs(fileName, info);
 }
 
-void UbUtils::LdstRecvNotify(uint32_t packetUid, uint32_t src, uint32_t dst, uint32_t srcTpn, PacketType type,
+void UbUtils::LdstRecvNotify(uint32_t packetUid, uint32_t src, uint32_t dst, PacketType type,
                              uint32_t size, uint32_t taskId, UbPacketTraceTag traceTag)
 {
     std::map<PacketType, std::string> typeMap = {
     {PacketType::PACKET, "PKT"}, {PacketType::ACK, "ACK"}, {PacketType::CONTROL_FRAME, "CONTROL"}};
 
     std::ostringstream oss;
-    oss << "Uid:" << packetUid << " Src:" << src << " Dst:" << dst 
+    oss << "Uid:" << packetUid << " Src:" << src << " Dst:" << dst
         << " Type:" << typeMap[type] << " Size:" << size << " TaskId:" << taskId;
     oss << std::endl;
     for (uint32_t i = 0; i < traceTag.GetTraceLenth(); i++) {
@@ -836,7 +836,7 @@ void UbUtils::TopoTraceConnect()
                     NS_ASSERT_MSG(0, "TP is null");
                 }
             }
-            Ptr<UbldstInstance> ldstInstance = node->GetObject<UbLdstInstance>();
+            Ptr<UbLdstInstance> ldstInstance = node->GetObject<UbLdstInstance>();
             if (ldstInstance != nullptr) {
                 ldstInstance->TraceConnectWithoutContext(
                     "MemTaskCompletesNotify", MakeCallback(LdstMemTaskCompletesNotify));
@@ -849,7 +849,7 @@ void UbUtils::TopoTraceConnect()
                 ldstInstance->TraceConnectWithoutContext(
                     "LastPacketSendsNotify", MakeCallback(LdstThreadLastPacketSendsNotify));
             }
-            if (recorcTraceEnable) {
+            if (recordTraceEnable) {
                 auto ldstApi = ubCtrl->GetUbFunction()->GetUbLdstApi();
                 ldstApi->TraceConnectWithoutContext("LdstRecvNotify", MakeCallback(LdstRecvNotify));
             }

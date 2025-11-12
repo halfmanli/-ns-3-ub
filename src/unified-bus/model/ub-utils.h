@@ -40,7 +40,6 @@ namespace utils {
  *  @brief UbUtils单例类
  */
 class UbUtils : public ns3::Singleton<UbUtils> {
-
 public:
     // 保存node
     inline static string trace_path;
@@ -144,8 +143,8 @@ private:
     static void TpLastPacketACKsNotify(uint32_t nodeId, uint32_t taskId, uint32_t tpn, uint32_t dstTpn,
                                        uint32_t tpMsn, uint32_t psn, uint32_t sPort);
 
-    static void TpLastPacketReceivesNotify(uint32_t nodeId, uint32_t srcTpn, uint32_t dstTpn, uint32_t tpMsn,
-                                           int32_t psn, uint32_t dPort);
+    static void TpLastPacketReceivesNotify(uint32_t nodeId, uint32_t srcTpn, uint32_t dstTpn,
+                                           uint32_t tpMsn, int32_t psn, uint32_t dPort);
 
     static void TpWqeSegmentSendsNotify(uint32_t nodeId, uint32_t taskId, uint32_t taSsn);
 
@@ -155,7 +154,7 @@ private:
                              uint32_t dstTpn, PacketType type, uint32_t size, uint32_t taskId,
                              UbPacketTraceTag traceTag);
     
-    static void LdstRecvNotify(uint32_t packetUid,uint32_t src, uint32_t dst, PacketType type,
+    static void LdstRecvNotify(uint32_t packetUid, uint32_t src, uint32_t dst, PacketType type,
                                uint32_t size, uint32_t taskId, UbPacketTraceTag traceTag);
 
     static void LdstFirstPacketSendsNotify(uint32_t nodeId, uint32_t taskId);

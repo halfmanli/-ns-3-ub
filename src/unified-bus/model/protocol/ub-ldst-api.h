@@ -3,11 +3,11 @@
 #define UB_LDST_API_H
 
 #include <ns3/node.h>
-#include <ns3/ub-api-ldst-thread.h>
+#include <ns3/ub-ldst-thread.h>
 #include "ns3/ub-datatype.h"
 #include "ns3/ub-network-address.h"
 #include "ns3/node-list.h"
-#inlcude "ns3/ub-tag.h"
+#include "ns3/ub-tag.h"
 namespace ns3 {
 constexpr int MAX_LB = 255;
 constexpr int MIN_LB = 0;
@@ -37,8 +37,8 @@ private:
     void LdstRecvNotify(uint32_t packetUid, uint32_t src, uint32_t dst,
                         PacketType type, uint32_t size, uint32_t taskId, UbPacketTraceTag traceTag);
     TracedCallback<uint32_t, uint32_t, uint32_t,
-                   PacketType, uint32_t, uint32_t, UbPacketTraceTap> m_ldstRecvNotify;
+                   PacketType, uint32_t, uint32_t, UbPacketTraceTag> m_ldstRecvNotify;
 };
 } // namespace ns3
 
-#endif /* UB_APILDST_H */
+#endif /* UB_LDST_API_H */

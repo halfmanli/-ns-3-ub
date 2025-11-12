@@ -154,12 +154,12 @@ inline bool IsValidPriority(UbPriority priority)
  *
  * 表示一个完整的内存语义任务，包含任务描述信息、网络信息。
  */
-class LdstTaskSegment : public Object {
+class UbLdstTaskSegment : public Object {
 public:
     static TypeId GetTypeId(void);
 
     // ========== 构造函数 ==========
-    LdstTaskSegment()
+    UbLdstTaskSegment()
         : m_src(0),
           m_dest(0),
           m_type(UbMemOperationType::STORE),
@@ -168,7 +168,7 @@ public:
     {
     }
 
-    LdstTaskSegment(uint32_t src,
+    UbLdstTaskSegment(uint32_t src,
               uint32_t dest,
               UbMemOperationType type,
               uint32_t size,
@@ -182,7 +182,7 @@ public:
     {
     }
 
-    ~LdstTaskSegment() = default;
+    ~UbLdstTaskSegment() = default;
 
     // ========== 仿真全局信息 ==========
     uint32_t GetTaskId() const
@@ -200,7 +200,7 @@ public:
         return m_taskSegmentId;
     }
 
-    void SetTaskId(uint32_t taskSegmentId)
+    void SetTaskSegmentId(uint32_t taskSegmentId)
     {
         m_taskSegmentId = taskSegmentId;
     }
@@ -210,7 +210,7 @@ public:
         return m_threadId;
     }
 
-    void SetTaskId(uint32_t threadId)
+    void SetThreadId(uint32_t threadId)
     {
         m_threadId = threadId;
     }
@@ -281,7 +281,7 @@ public:
         return m_length;
     }
 
-    uint32_t GetDatasize()
+    uint32_t GetDataSize()
     {
         return m_dataSize;
     }
@@ -1000,7 +1000,7 @@ private:
     uint32_t m_taskId{0};                           // 流的任务ID
     uint32_t m_wqeSize{0};                          // 所属WQE的size
     OrderType m_orderType{OrderType::ORDER_NO};     // 所属WQE的order类型
-    uint32_t m_tpn; // 档期那WqeSegment由哪一个TP进行传输
+    uint32_t m_tpn; // 当前WqeSegment由哪一个TP进行传输
 
     // ========== 网络层信息 ==========
     Ipv4Address m_sip; // 源IP地址

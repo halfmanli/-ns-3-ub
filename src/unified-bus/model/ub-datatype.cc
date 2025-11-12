@@ -40,9 +40,9 @@ TypeId UbWqeSegment::GetTypeId(void)
 /*********************
  * UbLdstTaskSegment
  ********************/
-TypeId LdstTaskSegment::GetTypeId(void)
+TypeId UbLdstTaskSegment::GetTypeId(void)
 {
-    static TypeId tid = TypeId("ns3::LdstTaskSegment")
+    static TypeId tid = TypeId("ns3::UbLdstTaskSegment")
                             .SetParent<Object>()
                             .SetGroupName("UnifiedBus");
     return tid;

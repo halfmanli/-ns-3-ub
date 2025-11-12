@@ -84,7 +84,7 @@ namespace ns3 {
 
         uint32_t m_nodeId;
         
-        // Tpn和Tp对应的map
+        // Tpn和Tp的对应map
         std::map<uint32_t, Ptr<UbTransportChannel>> m_tpnMap;
         // Jetty和TP的绑定关系
         std::map<uint32_t, std::vector<Ptr<UbTransportChannel>>> m_jettyTpGroup;
@@ -99,7 +99,7 @@ namespace ns3 {
 
         // 记录每个TP下次轮询的开始位置
         std::map<uint32_t, uint32_t> m_tpRRIndex;
-        // 记录每个TP当前是否正处于地诵读WqeSegment的过程中
+        // 记录每个TP当前是否正处于调度WqeSegment的过程中
         std::map<uint32_t, bool> m_tpSchedulingStatus;
         Ptr<UniformRandomVariable> m_random;        //随机数产生工具，伪随机，多次仿真可复现
 
@@ -107,7 +107,6 @@ namespace ns3 {
         TransactionServiceMode m_serviceMode = TransactionServiceMode::ROI;
         // 记录wqe的Order序列
         std::vector<uint32_t> m_wqeVector;
-        
     };
 
 } // namespace ns3

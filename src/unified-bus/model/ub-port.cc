@@ -180,7 +180,7 @@ UbPort::UbPort()
     m_ubSendState = SendState::READY;
     m_txBytes = 0;
     BooleanValue val;
-    if (GlobalValueByNameFailSafe("UB_RECORD_PKT_TRACE", val)) {
+    if (GlobalValue::GlobalValueByNameFailSafe("UB_RECORD_PKT_TRACE", val)) {
         GlobalValue::GetValueByName("UB_RECORD_PKT_TRACE", val);
         m_pktTraceEnabled = val.Get();
     } else {

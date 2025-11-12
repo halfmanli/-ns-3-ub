@@ -169,7 +169,7 @@ namespace ns3 {
 
     private:
         void DoDispose() override;
-        Ptr<UbTransaction> m_transaction;
+        std::vector<Ptr<UbWqe>> m_wqeVector;
         // ========== Jetty标识信息 ==========
         uint32_t m_jettyNum; // JettyNum UB协议报文头携带（24位）用于标识
 

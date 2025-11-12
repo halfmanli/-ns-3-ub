@@ -15,7 +15,7 @@
 namespace ns3 {
 
 class UbFunction;
-class UbTranscation;
+class UbTransaction;
 class UbController;
 class UbPort;
 class UbWqe;
@@ -109,7 +109,7 @@ public:
     void RecvDataPacket(Ptr<Packet> p);
     
     /**
-     * @brief apply ta for next wqesegmnet
+     * @brief apply ta for next wqesegment
      */
     void ApplyNextWqeSegment();
 
@@ -129,7 +129,7 @@ public:
     */
     bool IsWqeSegmentLimited() const;
 
-    void SetTpFullStatus(bool status) { m_tpFullFalg = status; }
+    void SetTpFullStatus(bool status) { m_tpFullFlag = status; }
     /**
     * @brief Check if inflight packets exceed maximum limit
     * @return True if inflight packets exceed maximum limit
@@ -224,14 +224,14 @@ public:
 
     uint32_t GetMsnCnt() { return m_tpMsnCnt; }
 
-    void UpDateMsnCnt(uint32_t num) {m_tpMsnCnt += num; }
+    void UpDateMsnCnt(uint32_t num) { m_tpMsnCnt += num; }
 
     uint32_t GetPsnCnt() { return m_tpPsnCnt; }
 
     void UpDatePsnCnt(uint32_t num) { m_tpPsnCnt += num; }
     void PushWqeSegment(Ptr<UbWqeSegment> segment) { m_wqeSegmentVector.push_back(segment); }
 
-    uint32_t GetWqeSegmentVecSize() { return m_weSegmentVector.size(); }
+    uint32_t GetWqeSegmentVecSize() { return m_wqeSegmentVector.size(); }
 private:
     void DoDispose() override;
 

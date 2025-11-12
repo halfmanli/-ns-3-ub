@@ -326,7 +326,7 @@ bool UbSwitch::SinkMemDataPacket(Ptr<UbPort> port, Ptr<Packet> packet)
     uint8_t type = m_dummyTaHeader.GetTaOpcode();
     // 数据包
     if (type == (uint8_t)TaOpcode::TA_OPCODE_WRITE || type == (uint8_t)TaOpcode::TA_OPCODE_READ) {
-        ldstApi->RecvDataPacket(packet, m_datalinkHeader.GetCreditTargetVL(), m_datalinkHeader.GetPacketVL(), type);
+        ldstApi->RecvDataPacket(packet);
     } else if (type == (uint8_t)TaOpcode::TA_OPCODE_TRANSACTION_ACK ||
                type == (uint8_t)TaOpcode::TA_OPCODE_READ_RESPONSE) {
         ldstApi->RecvResponse(packet);

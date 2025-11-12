@@ -105,7 +105,7 @@ TypeId UbTransportChannel::GetTypeId(void)
 UbTransportChannel::UbTransportChannel()
 {
     BooleanValue val;
-    if (GlobalValueByNameFailSafe("UB_RECORD_PKT_TRACE", val)) {
+    if (GlobalValue::GlobalValueByNameFailSafe("UB_RECORD_PKT_TRACE", val)) {
         GlobalValue::GetValueByName("UB_RECORD_PKT_TRACE", val);
         m_pktTraceEnabled = val.Get();
     } else {
@@ -378,12 +378,12 @@ void UbTransportChannel::RecvTpAck(Ptr<Packet> p)
                 LastPacketACKsNotify(m_nodeId, m_wqeSegmentVector[i]->GetTaskId(), m_tpn, m_dstTpn,
                     TpHeader.GetTpMsn(), TpHeader.GetPsn(), m_sport);
             }
-            auto UbTa = GetTransaction();
+            auto ubTa = GetTransaction();
             if (ubTa->ProcessWqeSegmentComplete(m_wqeSegmentVector[i])) {
                 WqeSegmentCompletesNotify(m_nodeId, m_wqeSegmentVector[i]->GetTaskId(),
                     m_wqeSegmentVector[i]->GetTaSsn());
                 m_wqeSegmentVector.erase(m_wqeSegmentVector.begin() + i);
-                //当前vector中的segment数量小于2时申请调度Segment
+                // 当前vector中的segment数量小于2时申请调度Segment
                 if (m_wqeSegmentVector.size() < 2) {
                     ApplyNextWqeSegment();
                 }
@@ -702,7 +702,7 @@ bool UbTransportChannel::IsRepeatPacket(uint64_t psn)
     return m_recvPsnBitset[static_cast<int64_t>(psn) - static_cast<int64_t>(m_psnRecvNxt)];
 }
 
-void UbTransportChannel:WqeSegmentTriggerPortTransmit(Ptr<UbWqeSegment> segment)
+void UbTransportChannel::WqeSegmentTriggerPortTransmit(Ptr<UbWqeSegment> segment)
 {
     WqeSegmentSendsNotify(m_nodeId, segment->GetTaskId(), segment->GetTaSsn());
     Ptr<UbPort> port = DynamicCast<UbPort>(NodeList::GetNode(m_nodeId)->GetDevice(m_sport));

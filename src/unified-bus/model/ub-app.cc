@@ -86,18 +86,18 @@ void UbApp::SendTraffic(TrafficRecord record)
         } else if (record.opType == "MEM_LOAD") {
             type = UbMemOperationType::LOAD;
         }
-        auto ldstInstance = GetNdoe()->GetObject<UbLdstInstance>()
+        auto ldstInstance = GetNode()->GetObject<UbLdstInstance>()
         Ptr<UbFunction> ubFunc = GetNode()->GetObject<UbController>()->GetUbFunction();
         SetFinishCallback(MakeCallback(&UbApp::OnMemTaskCompleted, this), ldstInstance);
         NS_LOG_INFO("MEM Task Starts, taskId: " << record.taskId);
         MemTaskStartsNotify(GetNode()->GetId(), record.taskId);
-        std::vector threadIds = {0, 1};
+        std::vector<uint32_t> threadIds = {0, 1};
         ldstInstance->HandleLdstTask(record.sourceNode, record.destNode, record.dataSize,
                           record.taskId, type, threadIds, 0);
     } else if (record.opType == "URMA_WRITE") {
         // URMA发送
         Ptr<UbFunction> ubFunc = GetNode()->GetObject<UbController>()->GetUbFunction();
-        Ptr<UbFunction> ubTa = GetNode()->GetObject<UbController>()->GetUbTransaction();
+        Ptr<UbTransaction> ubTa = GetNode()->GetObject<UbController>()->GetUbTransaction();
         bool jettyExist = ubFunc->IsJettyExists(m_jettyNum);
         if (jettyExist) {
             NS_LOG_ERROR("Jetty already exists");

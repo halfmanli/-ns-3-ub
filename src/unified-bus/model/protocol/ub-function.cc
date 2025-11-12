@@ -40,7 +40,7 @@ Ptr<UbLdstApi> UbFunction::GetUbLdstApi()
 void UbFunction::Init(uint32_t nodeId)
 {
     m_nodeId = nodeId;
-    m_apiLdst->SetNodeId(m_nodeId);
+    m_ldstApi->SetNodeId(m_nodeId);
 }
 
 void UbFunction::CreateJetty(uint32_t src, uint32_t dest, uint32_t jettyNum)

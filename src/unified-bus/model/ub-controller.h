@@ -120,7 +120,7 @@ public:
     void CreateUbFunction();
 
     /**
-     * @brief 1.每个controller创建一个Transaction
+     * @brief 2.每个controller创建一个Transaction
      */
     void CreateUbTransaction();
 
@@ -140,7 +140,7 @@ public:
 
 private:
     Ptr<UbFunction> m_function; // 功能层
-    Ptr<UbTransaction> m_transaction; // 功能层
+    Ptr<UbTransaction> m_transaction; // 事务层
     // Resource storage
     std::map<uint32_t, Ptr<UbTransportChannel>> m_numToTp{};   // 协议规定TPH中的TP number，在生成TP时，赋值为m_transports_count
     uint32_t m_transportsCount{0}; // increment only，用于标识tpn
