@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "ns3/log.h"
+#include "ns3/simulator.h"
+
+#include "ns3/ub-datatype.h"
+#include "ns3/ub-controller.h"
+#include "ub-ldst-api.h"
+
+namespace ns3 {
+NS_LOG_COMPONENT_DEFINE("UbLdstApi");
+
+NS_OBJECT_ENSURE_REGISTERED(UbLdstApi);
+
+TypeId UbLdstApi::GetTypeId(void)
+{
+    static TypeId tid = TypeId("ns3::UbLdstApi")
+                            .SetParent<Object>()
+                            .SetGroupName("UnifiedBus")
+                            .AddAttribute("UsePacketSpray",
+                                          "Enable per-packet load balancing across equal-cost paths.",
+                                          BooleanValue(true),
+                                          MakeBooleanAccessor(&UbLdstApi::m_usePacketSpray),
+                                          MakeBooleanChecker())
+                            .AddAttribute("UseShortestPaths",
+                                          "Restrict routing to shortest paths only.",
+                                          BooleanValue(true),
+                                          MakeBooleanAccessor(&UbLdstApi::m_useShortestPaths),
+                                          MakeBooleanChecker())
+                            .AddTraceSource("LdstRecvNotify",
+                                            "Fires on Ldst data or ACk reception (provides info and trace tags).",
+                                            MakeTraceSourceAccessor(&UbLdstApi::m_ldstRecvNotify),
+                                            "ns3::UbLdstApi::MemTaskCompletesNotify");
+
+    return tid;
+}
+
+UbLdstApi::UbLdstApi()
+{
+    BooleanValue val;
+    if (GlobalValueByNameFailSafe("UB_RECORD_PKT_TRACE", val)) {
+        GlobalValue::GetValueByName("UB_RECORD_PKT_TRACE", val);
+        m_pktTraceEnabled = val.Get();
+    } else {
+        m_pktTraceEnabled = false;
+    }
+}
+
+UbLdstApi::~UbLdstApi()
+{
+}
+
+void UbLdstApi::NodeId(uint32_t nodeId)
+{
+    m_nodeId = nodeId;
+}
+
+void UbLdstApi::LdstProcess(Ptr<UbLdstTaskSegment> taskSegment)
+{
+    // genpacket
+    auto pakcet = GenDataPacket(taskSegment);
+    // sendpacket
+    SendPacket(taskSegment, packet);
+}
+
+void UbLdstApi::SendPacket(Ptr<UbLdstTaskSegment> taskSegment, Ptr<Packet> packet)
+{
+    RoutingKey rtKey;
+    rtKey.sip = utils::NodeIdToIp(taskSegment->GetSrc()).Get();
+    rtKey.dip = utils::NodeIdToIp(taskSegment->GetDest()).Get();
+    rtKey.sport = m_lbHashSalt;
+    rtKey.dport = 0;
+    rtKey.priority = taskSegment->GetPriority();
+    rtKey.useShortestPath = m_useShortestPaths;
+    rtKey.usePacketSpray = m_usePacketSpray;
+
+    auto node = NodeList::GetNode(m_nodeId);
+    auto sw = node->GetObject<UbSwitch>();
+    int outPort = sw->GetRoutingProcess()->GetOutPort(rtKey);
+    if (outPort < 0) {
+        // Route failed
+        NS_ASSERT_MSG(0, "The route cannot be found");
+    }
+    uint16_t destPort = outPort;
+    sw->AddPktToVoq(p, destPort, taskSegment->GetPriority(), destPort);
+    Ptr<UbPort> port = DynamicCast<UbPort>(node->GetDevice(destPort));
+    port->TriggerTransmit();
+}
+
+Ptr<Packet> UbLdstApi::GenDataPacket(Ptr<UbLdstTaskSegment> taskSegment)
+{
+    // Store/load request: DLH cNTH cTAH(0x03/0x06) [cMAETAH] Payload
+    UbCompactMAExtTah cMAETah;
+    UbCompactTransactionHeader cTaHeader;
+    UbCna16NetworkHeader memHeader;
+    uint32_t length = taskSegment->GetLength();
+    uint32_t payloadSize = 0;
+    uint32_t dataSize = taskSegment->PeekNextDataSize();
+    // add cTAH (Compact Transaction Header)
+    if (taskSegment->GetType() == UbMemOperationType::STORE) {
+        cTaHeader.SetTaOpcode(TaOpcode::TA_OPCODE_WRITE);
+        payloadSize = dataSize;
+    } else if (taskSegment->GetType() == UbMemOperationType::LOAD) {
+        cTaHeader.SetTaOpcode(TaOpcode::TA_OPCODE_READ);
+        payloadSize = taskSegment->GetPacketSize();
+    }
+
+    if (m_usePacketSpray) {
+        if (m_lbHashSalt == MAX_LB) {
+            m_lbHashSalt = MIN_LB;
+        } else {
+            m_lbHashSalt++;
+        }
+    }
+    Ptr<Packet> packet = Create<Packet>(payloadSize);
+    taskSegment->UpdateSendBytes(dataSize);
+    // Gen Headers
+    cMAETah.SetLength((uint8_t)length);
+    cTaHeader.SetIniTaSsn(memTask->GetMemTaskId()); // taskid
+    uint16_t scna = static_cast<uint16_t>(utils::NodeIdToCna16(taskSegment->GetSrc()));
+    memHeader.SetScna(scna);
+    uint16_t dcna = static_cast<uint16_t>(utils::NodeIdToCna16(memTask->GetDest()));
+    memHeader.SetDcna(dcna);
+    memHeader.SetLb(m_lbHashSalt);
+    memHeader.SetServiceLevel(taskSegment->GetPriority());
+
+    p->AddHeader(cMAETah);
+    p->AddHeader(cTaHeader);
+    p->AddHeader(memHeader);
+
+    // add dl header
+    UbDataLink::GenPacketHeader(packet, false, false, taskSegment->GetPriority(), taskSegment->GetPriority(),
+                                m_usePacketSpray, m_useShortestPaths, UbDatalinkHeaderConfig::PACKET_UB_MEM);
+    UbFlowTag flowTag(taskSegment->GetTaskId(), taskSegment->GetSize());
+    pakcet->AddPacketTag(flowTag);
+    NS_LOG_DEBUG("[UbLdstApi GenDataPacket] packetUid: " << packet->GetUid() << " payload size:" << payloadSize);
+    return packet;
+}
+
+/**
+ * 接收到一个数据包，调用此函数处理，产生ack
+ */
+void UbLdstApi::RecvDataPacket(Ptr<Packet> packet)
+{
+    // Store/load request: DLH cNTH cTAH(0x03/0x06) [cMAETAH] Payload
+    // Store/load response: DLH cNTH cATAH(0x11/0x12) Payload
+    if (packet == nullptr) {
+        NS_LOG_ERROR("Null packet received");
+        return;
+    }
+
+    NS_LOG_DEBUG("[UbLdstApi RecvDataPacket] nodeId: " << m_nodeId << " packetUid: " << p;acket->GetUid())
+    UbDatalinkPacketHeader linkPacketHeader;
+    UbCompactAckTransactionHeader caTaHeader;
+    UbCna16NetworkHeader memHeader;
+    UbCompactTransactionHeader cTaHeader;
+    UbCompactMAExtTah cMAETah;
+    
+    packet->RemoveHeader(linkPacketHeader);
+    packet->RemoveHeader(memHeader);
+    packet->RemoveHeader(cTaHeader);
+    packet->PeekHeader(cMAETah);
+
+    Ptr<Packet> ackp;
+    // 收到store数据包
+    if (type == static_cast<uint8_t>(TaOpcode::TA_OPCODE_WRITE)) {
+        ackp = Create<Packet>(0);
+        caTaHeader.SetTaOpcode(TaOpcode::TA_OPCODE_TRANSACTION_ACK);
+    } else if (type == static_cast<uint8_t>(TaOpcode::TA_OPCODE_READ)) {
+        caTaHeader.SetTaOpcode(TaOpcode::TA_OPCODE_READ_RESPONSE);
+        uint32_t payloadSize = 64 * (1 << (uint32_t)cMAETah.GetLength());
+        NS_LOG_DEBUG("[UbLdstApi RecvDataPacket] Load payloadSize: " << payloadSize);
+        ackp = Create<Packet>(m_loadRspSize);
+    }
+    uint16_t taskId = cTaHeader.GetIniTaSsn();
+    caTaHeader.SetIniTaSsn(taskId);
+
+    uint16_t tmp = memHeader.GetScna();
+    memHeader.SetScna(memHeader.GetDcna());
+    memHeader.SetDcna(tmp);
+
+    ackp->AddHeader(caTaHeader);
+    ackp->AddHeader(memHeader);
+    UbDataLink::GenPacketHeader(ackp, false, true, linkPakcetHeader.GetCreditaTargetVL(), linkPakcetHeader.GetPacketVL(),
+                                linkPakcetHeader.GetLoadBalanceMode(), linkPakcetHeader.GetRoutingPolicy(),
+                                UbDatalinkHeaderConfig::PACKET_UB_MEM);
+
+    RoutingKey rtKey;
+    rtKey.sip = utils::Cna16ToIp(memHeader.GetScan()).Get();
+    rtKey.dip = utils::Cna16ToIp(memHeader.GetDcan()).Get();
+    rtKey.sport = memHeader.GetLb();
+    rtKey.dport = 0;
+    rtKey.priority = linkPacketHeader.GetPacketVL();
+    rtKey.useShortestPath = linkPacketHeader.GetRoutingPolicy();
+    rtKey.usePacketSpray = linkPacketHeader.GetLoadBalanceMode();
+    
+    auto node = NodeList::GetNode(m_nodeId);
+    auto sw = node->GetObject<UbSwitch>();
+
+    int destPort = sw->GetRoutingProcess()->GetOutPort(rtKey);
+    if (destPort < 0) {
+        // Route failed
+        NS_ASSERT_MSG(0, "The route cannot be found");
+    }
+
+    sw->AddPktToVoq(ackp, destPort, m_queuePriority, destPort);
+
+    NS_LOG_DEBUG("[UbLdstApi RecvDataPacket] Send Ack. NodeId: " << m_nodeId << " PacketUid: "
+                  << ackp->GetUid() << "packetSize: " << ackp ->GetSize() << " destPort: " << destPort);
+    if (m_pktTraceEnable) {
+        UbFlowTag flowTag;
+        packet->PeekPacketTag(flowTag);
+        UbPacketTraceTag traceTag;
+        packet->PeekPacket(traceTag);
+        LdstRecvNotify(packet->GetUid(), utils::Cna16ToNodeId(memHeader.GetDcna()),
+                       utils::Cna16ToNodeId(memHeader.GetScna()),
+                       PacketType::PACKET, packet->GetSize(), flowTag.GetFlowId(), traceTag);
+    }
+    Ptr<UbPort> triggerPort = DynamicCast<UbPort>(node->GetDevice(destPort));
+    triggerPort->TriggerTransmit(); // 触发发送
+}
+
+void UbLdstApi::RecvResponse(Ptr<Packet> p)
+{
+    if (p == nullptr) {
+        NS_LOG_ERROR("in RecvResponse, packet is null");
+        return;
+    }
+    NS_LOG_DEBUG("[UbLdstApi RecvResponse] packetUid:" << packet->GetUid());
+    // Store/load response: DLH cNTH cATAH(0x11/0x12) Payload
+    UbDatalinkPacketHeader linkPacketHeader;
+    UbCna16NetworkHeader memHeader;
+    UbCompactAckTransactionHeader caTaHeader;
+    p->RemoveHeader(linkPacketHeader);
+    p->RemoveHeader(memHeader);
+    p->RemoveHeader(caTaHeader);
+
+    if (m_pktTraceEnable) {
+        UbFlowTag flowTag;
+        packet->PeekPacketTag(flowTag);
+        UbPacketTraceTag traceTag;
+        packet->PeekPacket(traceTag);
+        LdstRecvNotify(packet->GetUid(), utils::Cna16ToNodeId(memHeader.GetDcna()),
+                       utils::Cna16ToNodeId(memHeader.GetScna()),
+                       PacketType::ACK, packet->GetSize(), flowTag.GetFlowId(), traceTag);
+    }
+    uint32_t taskSegmentId = caTaHeader.GetIniTaSsn();
+    auto ldstInst = NodeList::GetNode(m_nodeId)->GetObject<UbLdstInstance>();
+    Simulator::ScheduleNow(&UbLdstInstance::OnRecvAck, ldstInst, taskSegmentId);
+}
+
+void UbLdstApi::SetUsePacketSpray(bool usePacketSpray)
+{
+    m_usePacketSpray = usePacketSpray;
+}
+
+void SetUseShortestPaths(bool useShortestPaths)
+{
+    m_useShortestPaths = useShortestPaths
+}
+
+void LdstRecvNotify(uint32_t packetUid, uint32_t src, uint32_t dst,
+                        PacketType type, uint32_t size, uint32_t taskId, UbPacketTraceTag traceTag)
+{
+    m_ldstRecvNotify(pakcetUid, src, dst, type, size, taskId, traceTag);
+}
+
+} // namespace ns3
