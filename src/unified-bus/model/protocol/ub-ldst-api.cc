@@ -162,10 +162,10 @@ void UbLdstApi::RecvDataPacket(Ptr<Packet> packet)
 
     Ptr<Packet> ackp;
     // 收到store数据包
-    if (type == static_cast<uint8_t>(TaOpcode::TA_OPCODE_WRITE)) {
+    if (cTaHeader.GetTaOpcode() == static_cast<uint8_t>(TaOpcode::TA_OPCODE_WRITE)) {
         ackp = Create<Packet>(0);
         caTaHeader.SetTaOpcode(TaOpcode::TA_OPCODE_TRANSACTION_ACK);
-    } else if (type == static_cast<uint8_t>(TaOpcode::TA_OPCODE_READ)) {
+    } else if (cTaHeader.GetTaOpcode() == static_cast<uint8_t>(TaOpcode::TA_OPCODE_READ)) {
         caTaHeader.SetTaOpcode(TaOpcode::TA_OPCODE_READ_RESPONSE);
         uint32_t payloadSize = 64 * (1 << (uint32_t)cMAETah.GetLength());
         NS_LOG_DEBUG("[UbLdstApi RecvDataPacket] Load payloadSize: " << payloadSize);

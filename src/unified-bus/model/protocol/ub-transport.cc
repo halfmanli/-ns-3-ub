@@ -105,7 +105,7 @@ TypeId UbTransportChannel::GetTypeId(void)
 UbTransportChannel::UbTransportChannel()
 {
     BooleanValue val;
-    if (GlobalValue::GlobalValueByNameFailSafe("UB_RECORD_PKT_TRACE", val)) {
+    if (GlobalValue::GetValueByNameFailSafe("UB_RECORD_PKT_TRACE", val)) {
         GlobalValue::GetValueByName("UB_RECORD_PKT_TRACE", val);
         m_pktTraceEnabled = val.Get();
     } else {

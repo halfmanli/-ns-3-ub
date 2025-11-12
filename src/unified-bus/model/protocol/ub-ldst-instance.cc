@@ -32,7 +32,7 @@ TypeId UbLdstInstance::GetTypeId(void)
                             .AddTraceSource("MemTaskCompletesNotify",
                                             "Emitted when a memory task completes.",
                                             MakeTraceSourceAccessor(&UbLdstInstance::m_traceMemTaskCompletesNotify),
-                                            "ns3::UbLdstInstance::MemTaskCompletesNotify");
+                                            "ns3::UbLdstInstance::MemTaskCompletesNotify")
                             .AddTraceSource("FirstPacketSendsNotify",
                                             "Emitted when the first packet of a memory task is sent.",
                                             MakeTraceSourceAccessor(&UbLdstInstance::m_traceFirstPacketSendsNotify),
@@ -89,7 +89,7 @@ void UbLdstInstance::HandleLdstTask(uint32_t src, uint32_t dest, uint32_t length
         }
         uint32_t threadId = threadIds[i];
         auto ldstThread = GetLdstThread(threadId);
-        auto <UbLdstTaskSegment> taskSegment = CreateObject<UbLdstTaskSegment>();
+        auto taskSegment = CreateObject<UbLdstTaskSegment>();
         taskSegment->SetSrc(src);
         taskSegment->SetDest(dest);
         taskSegment->SetSize(segmentSize);
