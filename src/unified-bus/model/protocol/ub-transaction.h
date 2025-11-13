@@ -63,7 +63,9 @@ namespace ns3 {
 
         // 判断wqe是否能发送
         bool IsOrderedByInitiator(uint32_t jettyNum, Ptr<UbWqe> wqe);
+        // TODO: support ROT
         bool IsOrderedByTarget(Ptr<UbWqe> wqe);
+        // TODO: support Reliable
         bool IsReliable(Ptr<UbWqe> wqe);
         bool IsUnreliable(Ptr<UbWqe> wqe);
 
@@ -85,7 +87,7 @@ namespace ns3 {
         void OnScheduleWqeSegmentFinish(Ptr<UbWqeSegment> segment);
 
         uint32_t m_nodeId;
-        
+
         // Tpn和Tp的对应map
         std::map<uint32_t, Ptr<UbTransportChannel>> m_tpnMap;
         // Jetty和TP的绑定关系
@@ -109,7 +111,7 @@ namespace ns3 {
         // 记录每个jetty对应的serviceMode
         std::map<uint32_t, TransactionServiceMode> m_serviceMode;
         // 每个jetty存储wqe的id顺序
-        std::map<uint32_t, std::vector<uint32_t>> m_wqeVector;
+        std::map<uint32_t, std::vector<uint32_t>> m_jettyOrderedWqe;
     };
 
 } // namespace ns3

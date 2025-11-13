@@ -202,14 +202,14 @@ Ptr<UbWqeSegment> UbJetty::GetNextWqeSegment()
     for (auto it = m_wqeVector.begin(); it != m_wqeVector.end(); ++it) {
         if (*it && !(*it)->IsSentCompleted()) {
             currentWqe = *it;
-            // 初识状态下status都是false，经过TA判断是否可以发送后修改状态，之后无需再判断，直接查看status即可
-            if (currentWqe->GetSendStatus()) {
+            // WQE初始发送状态为False，当TA根据事务序判断当前WQE可以发送后，修改为True，即可发送。
+            if (currentWqe->CanSend()) {
                 break;
             } else {
                 // 调用TA，判断currentWqe是否允许发送
                 auto ubTa = GetTransaction();
                 if (ubTa->IsOrderedByInitiator(m_jettyNum, currentWqe)) {
-                    currentWqe->UpdateSendStatus(true);
+                    currentWqe->SetCanSend(true);
                     break;
                 }
             }
@@ -221,7 +221,7 @@ Ptr<UbWqeSegment> UbJetty::GetNextWqeSegment()
         return nullptr;
     }
 
-    if (!currentWqe->GetSendStatus()) {
+    if (!currentWqe->CanSend()) {
         NS_LOG_DEBUG("No unfinished WQE available to send");
         return nullptr;
     }

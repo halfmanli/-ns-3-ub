@@ -174,9 +174,8 @@ void UbTransaction::ScheduleWqeSegment(Ptr<UbTransportChannel> tp)
     // 若当前TP正处于调度状态，则结束，否则继续进行，并将状态设置为true
     if (m_tpSchedulingStatus[tpn]) {
         return;
-    } else {
-        m_tpSchedulingStatus[tpn] = true;
     }
+    m_tpSchedulingStatus[tpn] = true;
     // 找到tp相关的Jetty
     auto tpRelatedJetties = GetTpRelatedJettyVec(tpn);
     std::map<uint32_t, std::vector<Ptr<UbWqeSegment>>> remoteRequestSegMap;
@@ -204,7 +203,7 @@ void UbTransaction::ScheduleWqeSegment(Ptr<UbTransportChannel> tp)
         return;
     }
 
-    // tp的wqesegment队列长度大于2，不进行调度，状体重置
+    // tp的wqesegment队列长度大于2，不进行调度，状态重置
     if (tp->GetWqeSegmentVecSize() > 1) {
         NS_LOG_DEBUG("tp wqe segment vector size > 1");
         m_tpSchedulingStatus[tpn] = false;
@@ -295,38 +294,39 @@ void UbTransaction::TriggerTpTransmit(uint32_t jettyNum)
 
 bool UbTransaction::IsOrderedByInitiator(uint32_t jettyNum, Ptr<UbWqe> wqe)
 {
-    if (m_serviceMode.find(jettyNum) != m_serviceMode.end()) { 
-        if (m_serviceMode[jettyNum] == TransactionServiceMode::ROI) {
-            switch (wqe->GetOrderType()) {
-                case OrderType::ORDER_NO:
-                case OrderType::ORDER_RELAX:
-                    return true;
-                case OrderType::ORDER_STRONG:
-                    if (m_wqeVector[jettyNum].size() < 1) {
-                        NS_LOG_DEBUG("jettyNum:" << jettyNum << "No record, finish before or not add.");
-                        return true;
-                    } else {
-                        return (m_wqeVector[jettyNum][0] == wqe->GetWqeId());
-                    }
-                case OrderType::ORDER_RESERVED:
-                    return true;
-                default:
-                    return true;
-            }
-        } else { // 不是ROI，直接返回true
-            return true;
-        }
+    if (m_serviceMode.find(jettyNum) == m_serviceMode.end()) {
         return false;
     }
-    return false;
+    if (m_serviceMode[jettyNum] != TransactionServiceMode::ROI) { // 不是ROI，直接返回true
+        return true;
+    }
+    bool res = false;
+    bool orderedEmpty = m_jettyOrderedWqe[jettyNum].empty();
+    switch (wqe->GetOrderType()) {
+        case OrderType::ORDER_NO:
+        case OrderType::ORDER_RESERVED:
+            res = true;
+            break;
+        case OrderType::ORDER_RELAX:
+            NS_ASSERT_MSG(!orderedEmpty, "RO/SO Wqe should in Ordered vector!");
+            res = true;
+            break;
+        case OrderType::ORDER_STRONG:
+            NS_ASSERT_MSG(!orderedEmpty, "RO/SO Wqe should in Ordered vector!");
+            res = (m_jettyOrderedWqe[jettyNum].front() == wqe->GetWqeId());
+            break;
+        default:
+            NS_ASSERT_MSG(0, "Invalid Transaction Order Type!");
+    }
+    return res;
 }
 
 void UbTransaction::SetTransactionServiceMode(uint32_t jettyNum, TransactionServiceMode mode)
 {
     m_serviceMode[jettyNum] = mode;
     // ROI模式下且wqeVector中尚无该jetty的记录，则新建
-    if (mode == TransactionServiceMode::ROI && m_wqeVector.find(jettyNum) == m_wqeVector.end()) {
-        m_wqeVector[jettyNum] = std::vector<uint32_t>();
+    if (mode == TransactionServiceMode::ROI && m_jettyOrderedWqe.find(jettyNum) == m_jettyOrderedWqe.end()) {
+        m_jettyOrderedWqe[jettyNum] = std::vector<uint32_t>();
     }
 }
 
@@ -362,7 +362,7 @@ void UbTransaction::AddWqe(uint32_t jettyNum, Ptr<UbWqe> wqe)
         // ROI模式且wqe是RO或SO
         if (m_serviceMode[jettyNum] == TransactionServiceMode::ROI
             && (wqe->GetOrderType() == OrderType::ORDER_RELAX || wqe->GetOrderType() == OrderType::ORDER_STRONG)) {
-            m_wqeVector[jettyNum].push_back(wqe->GetWqeId());
+            m_jettyOrderedWqe[jettyNum].push_back(wqe->GetWqeId());
         }
     } else {
         SetTransactionServiceMode(jettyNum, TransactionServiceMode::ROI);
@@ -372,14 +372,13 @@ void UbTransaction::AddWqe(uint32_t jettyNum, Ptr<UbWqe> wqe)
 
 void UbTransaction::WqeFinish(uint32_t jettyNum, Ptr<UbWqe> wqe)
 {
-    if (m_serviceMode.find(jettyNum) != m_serviceMode.end()) {
-        if (m_serviceMode[jettyNum] == TransactionServiceMode::ROI) {
-            // 从vector中寻找该wqe并删除
-            auto it = std::find(m_wqeVector[jettyNum].begin(), m_wqeVector[jettyNum].end(), wqe->GetWqeId());
-            if (it != m_wqeVector[jettyNum].end()) {
-                m_wqeVector[jettyNum].erase(it);
-            }
-        }
+    if (m_serviceMode.find(jettyNum) == m_serviceMode.end() || m_serviceMode[jettyNum] != TransactionServiceMode::ROI) {
+        return;
+    }
+    // 从vector中寻找该wqe并删除
+    auto it = std::find(m_jettyOrderedWqe[jettyNum].begin(), m_jettyOrderedWqe[jettyNum].end(), wqe->GetWqeId());
+    if (it != m_jettyOrderedWqe[jettyNum].end()) {
+        m_jettyOrderedWqe[jettyNum].erase(it);
     }
 }
 
@@ -387,7 +386,7 @@ void UbTransaction::DoDispose()
 {
     NS_LOG_FUNCTION(this);
     m_tpnMap.clear();
-    m_wqeVector.clear();
+    m_jettyOrderedWqe.clear();
     for (auto &it : m_jettyTpGroup) {
         for (auto tp : it.second) {
             tp = nullptr;
@@ -412,10 +411,10 @@ void UbTransaction::DoDispose()
     m_tpSchedulingStatus.clear();
     m_random = nullptr;
     m_serviceMode.clear();
-    for (auto &it : m_wqeVector) {
+    for (auto &it : m_jettyOrderedWqe) {
         it.second.clear();
     }
-    m_wqeVector.clear(); 
+    m_jettyOrderedWqe.clear(); 
     Object::DoDispose();
 }
 
