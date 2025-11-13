@@ -225,8 +225,8 @@ void UbTransaction::ScheduleWqeSegment(Ptr<UbTransportChannel> tp)
             if (currentJetty == nullptr) {
                 continue;
             }
-            Ptr<UbWqeSegment> wqeSegment = currentJetty->GetNextWqeSegment();
-            if (wqeSegment != nullptr) {
+            wqeSegment = currentJetty->GetNextWqeSegment();
+            if (wqeSegment == nullptr) {
                 continue;
             }
         } else { // 轮询remoteRequest
