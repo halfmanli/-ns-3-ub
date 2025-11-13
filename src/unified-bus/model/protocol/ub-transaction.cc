@@ -318,6 +318,7 @@ bool UbTransaction::IsOrderedByInitiator(uint32_t jettyNum, Ptr<UbWqe> wqe)
         }
         return false;
     }
+    return false;
 }
 
 void UbTransaction::SetTransactionServiceMode(uint32_t jettyNum, TransactionServiceMode mode)

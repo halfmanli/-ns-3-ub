@@ -34,12 +34,12 @@ TypeId UbLdstThread::GetTypeId(void)
                                           "The payload size for a LOAD response is calculated as 64B * (2^length).",
                                           UintegerValue(3),
                                           MakeUintegerAccessor(&UbLdstThread::m_loadRspSize),
-                                          MakeUintegerChecker<uint32_t>(0, 7))
+                                          MakeUintegerChecker<uint32_t>(0, 8192))
                             .AddAttribute("StoreRequestSize",
                                           "The payload size for a STORE request is calculated as 64B * (2^length).",
                                           UintegerValue(3),
                                           MakeUintegerAccessor(&UbLdstThread::m_storeReqSize),
-                                          MakeUintegerChecker<uint32_t>(0, 7))
+                                          MakeUintegerChecker<uint32_t>(0, 8192))
                             .AddAttribute("LoadRequestSize",
                                           "Payload size (bytes) for each LOAD request.",
                                           UintegerValue(64),
