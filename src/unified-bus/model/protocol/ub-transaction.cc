@@ -414,7 +414,7 @@ void UbTransaction::DoDispose()
     for (auto &it : m_wqeVector) {
         it.second.clear();
     }
-    m_wqeVector.clear()
+    m_wqeVector.clear(); 
     Object::DoDispose();
 }
 
