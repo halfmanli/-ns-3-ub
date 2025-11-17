@@ -1,0 +1,5 @@
+taskId,sourceNode,destNode,dataSize(Byte),opType,priority,delay,phaseId,dependOnPhases,taskStartTime(us),taskCompletesTime(us),firstPacketSends(us),lastPacketACKs(us),taskThroughput(Gbps)
+0,0,1,1000000000,URMA_WRITE,7,10ns,0,,0.0,81054.9,0.835,81054.9,98.6985
+1,0,1,1000000000,URMA_WRITE,8,10ns,0,,0.0,71074.3,0.255,71074.3,112.5583
+2,0,1,1000000000,URMA_WRITE,9,10ns,0,,0.0,55800.9,0.007,55800.9,143.3669
+3,0,1,1000000000,URMA_WRITE,10,10ns,0,,0.0,39077.5,0.004,39077.5,204.7214

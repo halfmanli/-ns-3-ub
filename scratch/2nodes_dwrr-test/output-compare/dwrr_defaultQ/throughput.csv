@@ -1,0 +1,5 @@
+file,startTimestamp (us),completesTimestamp (us),totalPacketSize (bytes),throughput(Gbps)
+node_0_port_0,0.009,81055.0,4144531472,380.9656
+node_1_port_0,0.218,81054.9,4144531472,380.9671
+node_2_port_0,0.112,81054.9,4144531472,380.9666
+node_2_port_1,0.115,81054.9,4144531472,380.9666

@@ -45,9 +45,19 @@ void UbSwitch::Init()
     auto node = GetObject<Node>();
     m_portsNum = node->GetNDevices();
     // alg init
-    m_allocator = CreateObject<UbRoundRobinAllocator>();
+    // m_allocator = CreateObject<UbRoundRobinAllocator>();
+    m_allocator = CreateObject<UbDwrrAllocator>();
     m_allocator->SetNodeId(node->GetId());
     m_allocator->Init();
+
+    // Ptr<UbDwrrAllocator> dwrr = DynamicCast<UbDwrrAllocator>(m_allocator);
+    // if (dwrr != nullptr) {
+    //     dwrr->SetQuantum(7,  6000);
+    //     dwrr->SetQuantum(8,  12000);
+    //     dwrr->SetQuantum(9,  18000);
+    //     dwrr->SetQuantum(10, 24000);
+    // }
+
     VoqInit();
     AddVoqIntoAlgroithm();
 

@@ -63,6 +63,46 @@ private:
     std::vector<bool> m_oneMoreRound;
 };
 
+
+/**
+ * @brief 基于 DWRR 的 VL 间调度器
+ *
+ *  - 每个 [outPort][priority(VL)] 维护：
+ *      - m_quantum (默认 1500 Byte，可通过 SetQuantum 修改)
+ *      - m_deficit  
+ *  - m_currVlIdx[outPort]：当前在 VL 间 DWRR 轮询到的 VLAN
+ *  - 相同 VLAN 内多个 IngressQueue 按 RR 轮询（m_rrIdx）
+ */
+class UbDwrrAllocator : public UbSwitchAllocator {
+public:
+    UbDwrrAllocator() {}
+    virtual ~UbDwrrAllocator() {}
+    static TypeId GetTypeId(void);
+
+    virtual void TriggerAllocator(Ptr<UbPort> outPort) override;
+    virtual void Init() override;
+    Ptr<UbIngressQueue> SelectNextIngressQueue(Ptr<UbPort> outPort);
+    void AllocateNextPacket(Ptr<UbPort> outPort);
+
+    void SetQuantum(uint32_t priority, uint32_t quantum);
+    void SetQuantum(uint32_t outPort, uint32_t priority, uint32_t quantum);
+
+private:
+    std::vector<std::vector<uint32_t> > m_rrIdx;
+    std::vector<std::vector<uint32_t> > m_quantum;
+    std::vector<std::vector<uint32_t> > m_deficit;
+    std::vector<uint32_t> m_currVlIdx;
+    std::vector<bool> m_isRunning;
+    std::vector<bool> m_oneMoreRound;
+    // 记录最近一次在某个 VLAN 下选中的 ingressQueue 索引，用于额度不足时回滚 m_rrIdx
+    std::vector<std::vector<uint32_t> > m_lastSelectedQIdx;
+
+    uint32_t    m_defaultQuantum;
+    std::string m_vlQuantumsStr;
+    void ApplyDefaultQuantum();
+    void ParseAndApplyVlQuantums(const std::string& s);
+};
+
 } /* namespace ns3 */
 
 #endif /* UB_UbSwitchAllocator_H */
