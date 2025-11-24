@@ -1,0 +1,4 @@
+nodeId,nodeType,portNum,forwardDelay
+0..3,DEVICE,1,1300ns
+4..5,SWITCH,4,1ns
+6..7,SWITCH,2,1302ns

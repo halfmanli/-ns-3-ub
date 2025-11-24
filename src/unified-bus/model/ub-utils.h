@@ -8,6 +8,7 @@
 #include <map>
 #include <fstream>
 #include <tuple>
+#include <string>
 #include "ns3/core-module.h"
 #include "ns3/singleton.h"
 #include "ns3/ub-transaction.h"
@@ -78,6 +79,9 @@ public:
     void ClientTraceConnect(int srcNode);
 
     bool QueryAttributeInfor(int argc, char *argv[]);
+    bool QueryAttributeInfor(const std::string& className, const std::string& attrName);
+
+    Ptr<UbApp> EnsureUbAppOnNode(uint32_t nodeId, const TpConnectionManager& tpConnection);
 
     void InitFaultMoudle(const string &FaultConfigFile);
 

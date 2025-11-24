@@ -2,8 +2,9 @@
 #ifndef UB_APP_H
 #define UB_APP_H
 
-#include <vector>
-#include <set>
+#include <map>
+#include <unordered_set>
+#include <unordered_map>
 #include "ns3/application.h"
 #include "ns3/event-id.h"
 #include "ns3/ptr.h"
@@ -16,6 +17,10 @@
 
 using namespace utils;
 namespace ns3 {
+class UbJetty;
+class UbLdstInstance;
+class UbFunction;
+class UbTransaction;
 /**
  * @brief 任务图应用,管理多个wqe任务及依赖关系
  */
@@ -28,6 +33,13 @@ public:
 
     void SendTraffic(TrafficRecord record);
     void SendTrafficForTest(TrafficRecord record);
+
+    void HandleReadRequest(uint32_t requesterNodeId,
+                           uint32_t taskId,
+                           uint32_t dataSize,
+                           uint8_t priority,
+                           uint32_t requestTaSsn);
+    void HandleReadResponse(uint32_t taskId, uint32_t responseTaSsn);
 
     void SetNode(Ptr<Node> node); // 设置当前节点
 
@@ -70,9 +82,20 @@ private:
 
     map<std::string, TaOpcode> TaOpcodeMap = {
         {"URMA_WRITE", TaOpcode::TA_OPCODE_WRITE},
+        {"URMA_READ", TaOpcode::TA_OPCODE_READ},
+        {"URMA_READ_RESPONSE", TaOpcode::TA_OPCODE_READ_RESPONSE},
         {"MEM_STORE", TaOpcode::TA_OPCODE_WRITE},
         {"MEM_LOAD", TaOpcode::TA_OPCODE_READ}
     };
+    bool StartMessageTask(uint32_t sourceNode,
+                          uint32_t destNode,
+                          uint32_t dataSize,
+                          uint32_t taskId,
+                          uint8_t priority,
+                          TaOpcode opcode,
+                          bool internalTask,
+                          bool hasForcedTaSsn = false,
+                          uint32_t forcedTaSsn = 0);
 
     // 控制器
     bool m_multiPathEnable;
@@ -83,6 +106,16 @@ private:
     Ptr<Node> m_node;              // 当前节点
     TpConnectionManager m_tpnConn; // 当前节点维护的tpnConn
     uint32_t m_jettyNum = 0;       // 当前节点维护的jettynum,不会重复
+    struct ReadTaskState {
+        uint32_t taSsnStart = 0;
+        uint32_t totalSegments = 0;
+        std::unordered_set<uint32_t> receivedSegments;
+    };
+    std::unordered_set<uint32_t> m_userTasks;
+    std::unordered_set<uint32_t> m_readAwaitingResponse;
+    std::unordered_set<uint32_t> m_internalResponseTasks;
+    std::unordered_map<uint32_t, uint32_t> m_taskJettyMap;
+    std::unordered_map<uint32_t, ReadTaskState> m_readTaskStates;
 };
 
 } // namespace ns3

@@ -94,33 +94,20 @@ void UbApp::SendTraffic(TrafficRecord record)
         std::vector<uint32_t> threadIds = {0, 1};
         ldstInstance->HandleLdstTask(record.sourceNode, record.destNode, record.dataSize,
                           record.taskId, type, threadIds, 0);
-    } else if (record.opType == "URMA_WRITE") {
-        // URMA发送
-        Ptr<UbFunction> ubFunc = GetNode()->GetObject<UbController>()->GetUbFunction();
-        Ptr<UbTransaction> ubTa = GetNode()->GetObject<UbController>()->GetUbTransaction();
-        bool jettyExist = ubFunc->IsJettyExists(m_jettyNum);
-        if (jettyExist) {
-            NS_LOG_ERROR("Jetty already exists");
-            return;
+    } else if (record.opType == "URMA_WRITE" || record.opType == "URMA_READ") {
+        bool isRead = (record.opType == "URMA_READ");
+        m_userTasks.insert(record.taskId);
+        if (isRead) {
+            m_readAwaitingResponse.insert(record.taskId);
         }
-        ubFunc->CreateJetty(record.sourceNode, record.destNode, m_jettyNum);
-        vector<uint32_t> m_tpns = m_tpnConn.GetTpns(
-            m_getTpnRule, m_useShortestPath, record.sourceNode,
-            record.destNode, UINT32_MAX, UINT32_MAX, record.priority);
-        NS_ASSERT_MSG(m_tpns.empty() == false, "Tpns Not Exist");
-        bool bindRst = ubTa->JettyBindTp(record.sourceNode, record.destNode,
-                                        m_jettyNum, m_multiPathEnable, m_tpns);
-        if (bindRst) {
-            Ptr<UbJetty> curr_jetty = ubFunc->GetJetty(m_jettyNum);
-            SetFinishCallback(MakeCallback(&UbApp::OnTaskCompleted, this), curr_jetty);
-            NS_LOG_INFO("WQE Starts, jettyNum: " << m_jettyNum << " taskId: " << record.taskId);
-            WqeTaskStartsNotify(GetNode()->GetId(), m_jettyNum, record.taskId);
-            NS_LOG_INFO("[APPLICATION INFO] taskId: " << record.taskId << ",start time:" <<
-                Simulator::Now().GetNanoSeconds() << "ns");
-            Ptr<UbWqe> wqe = ubFunc->CreateWqe(record.sourceNode, record.destNode, record.dataSize, record.taskId);
-            ubFunc->PushWqeToJetty(wqe, m_jettyNum);
-        }
-        m_jettyNum++; // m_jettyNum 在client里是唯一的，不重复的
+        TaOpcode opcode = isRead ? TaOpcode::TA_OPCODE_READ : TaOpcode::TA_OPCODE_WRITE;
+        StartMessageTask(record.sourceNode,
+                         record.destNode,
+                         record.dataSize,
+                         record.taskId,
+                         static_cast<uint8_t>(record.priority),
+                         opcode,
+                         false);
     } else {
             NS_ASSERT_MSG(0, "TaOpcode Not Exist");
     }
@@ -129,9 +116,25 @@ void UbApp::SendTraffic(TrafficRecord record)
 void UbApp::OnTaskCompleted(uint32_t taskId, uint32_t jettyNum)
 {
     NS_LOG_FUNCTION(this << taskId);
+    if (m_internalResponseTasks.erase(taskId)) {
+        NS_LOG_INFO("READ response completes send, taskId: " << taskId
+                                                             << ",time:" << Simulator::Now().GetNanoSeconds() << "ns");
+        return;
+    }
+    auto jettyIt = m_taskJettyMap.find(taskId);
+    if (jettyIt == m_taskJettyMap.end()) {
+        // 非本节点发起的任务
+        return;
+    }
+    if (m_readAwaitingResponse.count(taskId)) {
+        NS_LOG_INFO("READ request completes send, waiting response. taskId: " << taskId);
+        return;
+    }
     NS_LOG_INFO("WQE Completes, jettyNum: " << jettyNum << " taskId: " << taskId);
     WqeTaskCompletesNotify(GetNode()->GetId(), jettyNum, taskId);
     NS_LOG_INFO("[APPLICATION INFO] taskId: " << taskId << ",finish time:" << Simulator::Now().GetNanoSeconds() << "ns");
+    m_taskJettyMap.erase(jettyIt);
+    m_userTasks.erase(taskId);
     UbTrafficGen::Get()->OnTaskCompleted(taskId);
 }
 
@@ -172,6 +175,128 @@ void UbApp::WqeTaskStartsNotify(uint32_t nodeId, uint32_t jettyNum, uint32_t tas
 void UbApp::WqeTaskCompletesNotify(uint32_t nodeId, uint32_t jettyNum, uint32_t taskId)
 {
     m_traceWqeTaskCompletesNotify(nodeId, jettyNum, taskId);
+}
+
+bool UbApp::StartMessageTask(uint32_t sourceNode,
+                             uint32_t destNode,
+                             uint32_t dataSize,
+                             uint32_t taskId,
+                             uint8_t priority,
+                             TaOpcode opcode,
+                             bool internalTask,
+                             bool hasForcedTaSsn,
+                             uint32_t forcedTaSsn)
+{
+    Ptr<UbController> controller = GetNode()->GetObject<UbController>();
+    Ptr<UbFunction> ubFunc = controller->GetUbFunction();
+    Ptr<UbTransaction> ubTa = controller->GetUbTransaction();
+    bool jettyExist = ubFunc->IsJettyExists(m_jettyNum);
+    if (jettyExist) {
+        NS_LOG_ERROR("Jetty already exists");
+        return false;
+    }
+    ubFunc->CreateJetty(sourceNode, destNode, m_jettyNum);
+    vector<uint32_t> tpns =
+        m_tpnConn.GetTpns(m_getTpnRule, m_useShortestPath, sourceNode, destNode, UINT32_MAX, UINT32_MAX, priority);
+    NS_ASSERT_MSG(tpns.empty() == false, "Tpns Not Exist");
+    bool bindRst = ubTa->JettyBindTp(sourceNode, destNode, m_jettyNum, m_multiPathEnable, tpns);
+    if (bindRst) {
+        Ptr<UbJetty> currJetty = ubFunc->GetJetty(m_jettyNum);
+        SetFinishCallback(MakeCallback(&UbApp::OnTaskCompleted, this), currJetty);
+        if (!internalTask) {
+            NS_LOG_INFO("WQE Starts, jettyNum: " << m_jettyNum << " taskId: " << taskId);
+            WqeTaskStartsNotify(GetNode()->GetId(), m_jettyNum, taskId);
+            NS_LOG_INFO("[APPLICATION INFO] taskId: " << taskId
+                                                     << ",start time:" << Simulator::Now().GetNanoSeconds() << "ns");
+            m_taskJettyMap[taskId] = m_jettyNum;
+        }
+        Ptr<UbWqe> wqe = ubFunc->CreateWqe(sourceNode, destNode, dataSize, taskId, opcode);
+        if (hasForcedTaSsn) {
+            wqe->SetForcedTaSsn(forcedTaSsn);
+        }
+        wqe->SetPriority(priority);
+        ubFunc->PushWqeToJetty(wqe, m_jettyNum);
+        if (!internalTask && opcode == TaOpcode::TA_OPCODE_READ) {
+            ReadTaskState state;
+            state.taSsnStart = wqe->GetTaSsnStart();
+            state.totalSegments = wqe->GetTaSsnSize();
+            state.receivedSegments.reserve(state.totalSegments);
+            m_readTaskStates[taskId] = std::move(state);
+        }
+    }
+    m_jettyNum++;
+    return true;
+}
+
+void UbApp::HandleReadRequest(uint32_t requesterNodeId,
+                              uint32_t taskId,
+                              uint32_t dataSize,
+                              uint8_t priority,
+                              uint32_t requestTaSsn)
+{
+    NS_LOG_INFO("READ request received, requester: " << requesterNodeId << " taskId: " << taskId
+                                                     << " dataSize: " << dataSize
+                                                     << " priority: " << static_cast<uint32_t>(priority)
+                                                     << " requestTaSsn: " << requestTaSsn);
+    if (StartMessageTask(GetNode()->GetId(),
+                         requesterNodeId,
+                         dataSize,
+                         taskId,
+                         priority,
+                         TaOpcode::TA_OPCODE_READ_RESPONSE,
+                         true,
+                         true,
+                         requestTaSsn)) {
+        NS_LOG_INFO("READ response enqueued, responder: " << GetNode()->GetId()
+                                                          << " requester: " << requesterNodeId
+                                                          << " taskId: " << taskId
+                                                          << " forcedTaSsn: " << requestTaSsn);
+        m_internalResponseTasks.insert(taskId);
+    } else {
+        NS_LOG_ERROR("READ response enqueue failed, requester: " << requesterNodeId << " taskId: " << taskId);
+    }
+}
+
+void UbApp::HandleReadResponse(uint32_t taskId, uint32_t responseTaSsn)
+{
+    auto awaiting = m_readAwaitingResponse.find(taskId);
+    if (awaiting == m_readAwaitingResponse.end()) {
+        return;
+    }
+    auto stateIt = m_readTaskStates.find(taskId);
+    NS_ASSERT_MSG(stateIt != m_readTaskStates.end(),
+                  "READ response without recorded request state, taskId: " << taskId);
+    ReadTaskState& state = stateIt->second;
+    uint32_t start = state.taSsnStart;
+    uint32_t end = start + state.totalSegments - 1;
+    if (responseTaSsn < start || responseTaSsn > end) {
+        NS_LOG_ERROR("READ response TASSN out of range, taskId: " << taskId << " start: " << start
+                                                                  << " end: " << end
+                                                                  << " actual: " << responseTaSsn);
+        return;
+    }
+    auto insertResult = state.receivedSegments.insert(responseTaSsn);
+    if (!insertResult.second) {
+        NS_LOG_DEBUG("READ response duplicate segment, taskId: " << taskId << " taSsn: " << responseTaSsn);
+        return;
+    }
+    if (state.receivedSegments.size() < state.totalSegments) {
+        NS_LOG_INFO("READ response segment received, waiting remaining segments. taskId: "
+                    << taskId << " progress: " << state.receivedSegments.size() << "/"
+                    << state.totalSegments);
+        return;
+    }
+    m_readTaskStates.erase(stateIt);
+    auto jettyIt = m_taskJettyMap.find(taskId);
+    if (jettyIt != m_taskJettyMap.end()) {
+        WqeTaskCompletesNotify(GetNode()->GetId(), jettyIt->second, taskId);
+        m_taskJettyMap.erase(jettyIt);
+    }
+    m_readAwaitingResponse.erase(awaiting);
+    m_userTasks.erase(taskId);
+    NS_LOG_INFO("[APPLICATION INFO] READ taskId: " << taskId
+                                                   << ",finish time:" << Simulator::Now().GetNanoSeconds() << "ns");
+    UbTrafficGen::Get()->OnTaskCompleted(taskId);
 }
 
 } // namespace ns3

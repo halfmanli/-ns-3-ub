@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "ns3/ub-utils.h"
+#include "ns3/mtp-interface.h"
+#include "ns3/global-value.h"
+#include "ns3/string.h"
+#include "ns3/log.h"
 #include <chrono>
 #include <iostream>
 #include <iomanip>
 #include <sstream>
 #include <ctime>
+#include <cstring>
 
 using namespace utils;
+
+NS_LOG_COMPONENT_DEFINE("UbQuickExample");
 
 void CheckExampleProcess()
 {
@@ -38,7 +45,6 @@ void CheckExampleProcess()
     }
     std::cout << std::endl;
     Simulator::Stop();
-    return;
 }
 
 // 根据配置文件路径执行用例
@@ -66,28 +72,72 @@ void RunCase(const string& configPath)
         string FaultConfigFile = configPath + "/fault.csv";
         UbUtils::Get()->InitFaultMoudle(FaultConfigFile);
     }
+    // ensure every node has UbApp instance with TPN connection
+    for (uint32_t nodeId = 0; nodeId < NodeList::GetNNodes(); ++nodeId) {
+        UbUtils::Get()->EnsureUbAppOnNode(nodeId, retConnectionManager);
+    }
     // 遍历Traffic数据，并启动client
     UbUtils::Get()->PrintTimestamp ("Start Client.");
     for (auto& record : trafficData) {
-        auto node = NodeList::GetNode (record.sourceNode);
-        if (node->GetNApplications()==0) {
-            Ptr<UbApp> client = CreateObject<UbApp>();
-            node->AddApplication (client);
-            UbUtils::Get()->ClientTraceConnect(record.sourceNode);
-        }
         UbTrafficGen::Get()->AddTask(record);
-        Ptr<ns3::UbApp> client = DynamicCast<ns3::UbApp>(node->GetApplication(0));
-        client->GetTpnConn(retConnectionManager.GetConnectionManagerByNode(record.sourceNode));
     }
     UbTrafficGen::Get()->ScheduleNextTasks();
     CheckExampleProcess();
 }
 
 // 根据配置文件路径执行用例
+namespace {
+
+void PrintUsage(const char* programName)
+{
+    std::cout << "Usage: " << programName << " [config_path] [--options]\n"
+              << "  config_path           Path to scenario directory (default: scratch/2nodes_single-tp)\n"
+              << "  --mtpThreads=N        Enable multithreaded simulator with N threads (omit to stay single-threaded)\n"
+              << "  -h, --help            Show this help message\n";
+}
+
+bool StartsWith(const std::string& value, const char* literal)
+{
+    return value.rfind(literal, 0) == 0;
+}
+
+} // namespace
+
 int main(int argc, char* argv[])
 {
-    if (UbUtils::Get()->QueryAttributeInfor(argc, argv))
-        return 0;
+    string configPath = "scratch/2nodes_single-tp";
+    int mtpThreads = -1; // negative => disabled
+
+    bool configSet = false;
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--") {
+            continue;
+        }
+        if (arg == "-h" || arg == "--help") {
+            PrintUsage(argv[0]);
+            return 0;
+        }
+        if (StartsWith(arg, "--mtpThreads=")) {
+            mtpThreads = std::stoi(arg.substr(strlen("--mtpThreads=")));
+            continue;
+        }
+        if (arg == "--mtpThreads" && i + 1 < argc) {
+            mtpThreads = std::stoi(argv[++i]);
+            continue;
+        }
+        if (!configSet) {
+            configPath = arg;
+            configSet = true;
+            continue;
+        }
+        NS_LOG_WARN("Unrecognized argument ignored: " << arg);
+    }
+
+    if (mtpThreads >= 1) {
+        MtpInterface::Enable(mtpThreads);
+        GlobalValue::Bind("SimulatorImplementationType", StringValue("ns3::MultithreadedSimulatorImpl"));
+    }
     // 开始计时
     auto start = std::chrono::high_resolution_clock::now();
     Time::SetResolution(Time::NS);
@@ -100,35 +150,11 @@ int main(int argc, char* argv[])
     // LogComponentEnable("UbApp", LOG_PREFIX_TIME);
 
     // 激活日志
-    // LogComponentEnable("UbSwitchAllocator", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbQueueManager", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbCaqm", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbTrafficGen", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbApp", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbCongestionControl", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbController", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbDataLink", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbFlowControl", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbHeader", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbLink", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbLdstInstance", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbLdstThread", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbLdstApi", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbPort", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbRoutingProcess", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbSwitch", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbFunction", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbTransportChannel", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbFault", LOG_LEVEL_ALL);
-    // LogComponentEnable("UbTransaction", LOG_LEVEL_ALL);
+    LogComponentEnable("UbApp", LOG_LEVEL_INFO);
+    LogComponentEnable("UbController", LOG_LEVEL_INFO);
+    LogComponentEnable("UbTransportChannel", LOG_LEVEL_INFO);
 
     // 配置文件路径
-    string configPath = "scratch/2nodes_single-tp";
-    if (argc > 1)
-    {
-        configPath = string(argv[1]);
-    }
-
     // 读取配置文件并执行用例
     string runCase = "Run case: " + configPath;
     UbUtils::Get()->PrintTimestamp(runCase);

@@ -6,7 +6,6 @@
 #include <vector>
 #include <map>
 #include <unordered_map>
-#include <shared_mutex> // For std::shared_mutex
 #include "ub-datatype.h"
 #include "ns3/ub-switch-allocator.h"
 #include "protocol/ub-function.h"
@@ -21,6 +20,8 @@ class UbTransportChannel;
 class UbTransportGroup;
 class UbDataLink;
 class UbPort;
+class UbApp;
+class UbCongestionControl;
 
 /**
  * @brief UB Management Unit
@@ -114,6 +115,14 @@ public:
 
     Ptr<UbTransaction> GetUbTransaction();
 
+    void HandleReadRequest(uint32_t requesterNodeId,
+                           uint32_t taskId,
+                           uint32_t dataSize,
+                           uint8_t priority,
+                           uint32_t requestTaSsn);
+
+    void HandleReadResponseData(uint32_t taskId, uint32_t responseTaSsn);
+
     /**
      * @brief 1.每个controller创建一个Function
      */
@@ -155,6 +164,8 @@ private:
     std::map<std::vector<std::pair<uint8_t, uint8_t>>, uint8_t> m_portPairsToIter{};
     std::vector<std::vector<std::vector<uint32_t>>> m_dstPriToTp{}; // level_0 dst_node, level_1 priority, level_2 tpns
     std::vector<std::vector<uint8_t>> m_dstPriToTpRrIndex{}; // level_0 dst_node, level_1 priority, level_2 iteration
+
+    Ptr<UbApp> GetUbApp() const;
 };
 
 } // namespace ns3

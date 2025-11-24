@@ -873,27 +873,62 @@ void UbUtils::ClientTraceConnect(int srcNode)
     if (!TaskEnable) {
         return;  // 若不开启trace则直接返回
     }
-    Ptr<ns3::UbApp> client = DynamicCast<ns3::UbApp>(NodeList::GetNode(srcNode)->GetApplication(0));
+    Ptr<Node> node = NodeList::GetNode(srcNode);
+    Ptr<ns3::UbApp> client = nullptr;
+    for (uint32_t idx = 0; idx < node->GetNApplications(); ++idx) {
+        client = DynamicCast<ns3::UbApp>(node->GetApplication(idx));
+        if (client) {
+            break;
+        }
+    }
+    NS_ASSERT_MSG(client != nullptr, "UbApp not found when connecting traces at node " << srcNode);
     client->TraceConnectWithoutContext("MemTaskStartsNotify", MakeCallback(DagMemTaskStartsNotify));
     client->TraceConnectWithoutContext("MemTaskCompletesNotify", MakeCallback(DagMemTaskCompletesNotify));
     client->TraceConnectWithoutContext("WqeTaskStartsNotify", MakeCallback(DagWqeTaskStartsNotify));
     client->TraceConnectWithoutContext("WqeTaskCompletesNotify", MakeCallback(DagWqeTaskCompletesNotify));
 }
 
+Ptr<UbApp> UbUtils::EnsureUbAppOnNode(uint32_t nodeId, const TpConnectionManager& tpConnection)
+{
+    Ptr<Node> node = NodeList::GetNode(nodeId);
+    NS_ASSERT_MSG(node != nullptr, "Node not found when ensuring UbApp at node " << nodeId);
+    Ptr<UbApp> app = nullptr;
+    for (uint32_t idx = 0; idx < node->GetNApplications(); ++idx) {
+        app = DynamicCast<UbApp>(node->GetApplication(idx));
+        if (app) {
+            break;
+        }
+    }
+    bool created = false;
+    if (!app) {
+        app = CreateObject<UbApp>();
+        node->AddApplication(app);
+        created = true;
+    }
+    app->GetTpnConn(tpConnection.GetConnectionManagerByNode(nodeId));
+    if (created) {
+        ClientTraceConnect(nodeId);
+    }
+    return app;
+}
+
 bool UbUtils::QueryAttributeInfor(int argc, char *argv[])
 {
+    CommandLine cmd;
     std::string className;
     std::string attrName;
-
-    CommandLine cmd;
     cmd.AddValue("ClassName", "Target class name", className);
     cmd.AddValue("AttributeName", "Target attribute name (optional)", attrName);
     cmd.Parse(argc, argv);
 
-    if (className == "" || className.empty()) {
+    return QueryAttributeInfor(className, attrName);
+}
+
+bool UbUtils::QueryAttributeInfor(const std::string& className, const std::string& attrName)
+{
+    if (className.empty()) {
         return false;
     }
-
     TypeId tid = TypeId::LookupByName(className);  // 获取TypeId
 
     if (!attrName.empty()) {  // attrName not empty

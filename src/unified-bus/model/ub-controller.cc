@@ -3,9 +3,10 @@
 #include <ns3/log.h>
 #include <algorithm>
 #include "protocol/ub-transport.h"
-#include "protocol/ub-datalink.h"
 #include "protocol/ub-transaction.h"
+#include "protocol/ub-function.h"
 #include "ns3/ub-network-address.h"
+#include "ns3/ub-app.h"
 using namespace utils;
 namespace ns3 {
 
@@ -235,6 +236,42 @@ Ptr<UbFunction> UbController::GetUbFunction()
 Ptr<UbTransaction> UbController::GetUbTransaction()
 {
     return m_transaction;
+}
+
+void UbController::HandleReadRequest(uint32_t requesterNodeId,
+                                     uint32_t taskId,
+                                     uint32_t dataSize,
+                                     uint8_t priority,
+                                     uint32_t requestTaSsn)
+{
+    Ptr<UbApp> app = GetUbApp();
+    if (app == nullptr) {
+        NS_LOG_WARN("UbApp not found on node " << GetObject<Node>()->GetId() << " to handle READ request");
+        return;
+    }
+    app->HandleReadRequest(requesterNodeId, taskId, dataSize, priority, requestTaSsn);
+}
+
+void UbController::HandleReadResponseData(uint32_t taskId, uint32_t responseTaSsn)
+{
+    Ptr<UbApp> app = GetUbApp();
+    if (app == nullptr) {
+        NS_LOG_WARN("UbApp not found on node " << GetObject<Node>()->GetId() << " to handle READ response");
+        return;
+    }
+    app->HandleReadResponse(taskId, responseTaSsn);
+}
+
+Ptr<UbApp> UbController::GetUbApp() const
+{
+    Ptr<Node> node = GetObject<Node>();
+    for (uint32_t i = 0; i < node->GetNApplications(); ++i) {
+        Ptr<UbApp> app = DynamicCast<UbApp>(node->GetApplication(i));
+        if (app) {
+            return app;
+        }
+    }
+    return nullptr;
 }
 
 std::map<uint32_t, Ptr<UbTransportChannel>> UbController::GetTpnMap() const

@@ -100,7 +100,11 @@ void UbFunction::DestroyJetty(uint32_t jettyNum)
     }
 }
 
-Ptr<UbWqe> UbFunction::CreateWqe(uint32_t src, uint32_t dest, uint32_t size, uint32_t wqeId)
+Ptr<UbWqe> UbFunction::CreateWqe(uint32_t src,
+                                 uint32_t dest,
+                                 uint32_t size,
+                                 uint32_t wqeId,
+                                 TaOpcode opcode)
 {
     NS_LOG_DEBUG(this);
     // 创建新的 WQE
@@ -109,6 +113,7 @@ Ptr<UbWqe> UbFunction::CreateWqe(uint32_t src, uint32_t dest, uint32_t size, uin
     ubWqe->SetDest(dest);
     ubWqe->SetSize(size);
     ubWqe->SetWqeId(wqeId);
+    ubWqe->SetType(opcode);
     return ubWqe;
 }
 
@@ -274,7 +279,16 @@ Ptr<UbWqeSegment> UbJetty::GenWqeSegment(Ptr<UbWqe> wqe, uint32_t segmentSize)
     // 设置TA层信息
     segment->SetJettyNum(wqe->GetJettyNum());
     segment->SetTaMsn(wqe->GetTaMsn());
-    segment->SetTaSsn(m_taSsnSndNxt); // 使用当前的分段序号
+    uint32_t taSsnValue = m_taSsnSndNxt;
+    if (wqe->HasForcedTaSsn()) {
+        uint32_t forcedTaSsn = 0;
+        if (wqe->ConsumeForcedTaSsn(forcedTaSsn)) {
+            taSsnValue = forcedTaSsn;
+        } else {
+            NS_LOG_WARN("Forced TA SSN already consumed for taskId " << wqe->GetWqeId());
+        }
+    }
+    segment->SetTaSsn(taSsnValue); // 使用当前的分段序号或强制值
 
     // TP layer information will be set during subsequent TP layer scheduling
 

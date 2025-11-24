@@ -576,6 +576,28 @@ public:
         m_taSsnSize = size;
     }
 
+    void SetForcedTaSsn(uint32_t ssn)
+    {
+        m_hasForcedTaSsn = true;
+        m_forcedTaSsnUsed = false;
+        m_forcedTaSsn = ssn;
+    }
+
+    bool HasForcedTaSsn() const
+    {
+        return m_hasForcedTaSsn;
+    }
+
+    bool ConsumeForcedTaSsn(uint32_t& ssn)
+    {
+        if (!m_hasForcedTaSsn || m_forcedTaSsnUsed) {
+            return false;
+        }
+        ssn = m_forcedTaSsn;
+        m_forcedTaSsnUsed = true;
+        return true;
+    }
+
     // ========== 动态信息 ==========
     uint64_t GetBytesLeft() const
     {
@@ -681,6 +703,10 @@ private:
 
     // ========== TA层动态信息 (追踪WQE segment的完成) ==========
     uint32_t m_bytesLeft = 0; // 剩余的字节数
+
+    bool m_hasForcedTaSsn = false;
+    bool m_forcedTaSsnUsed = false;
+    uint32_t m_forcedTaSsn = 0;
 };
 
 /**

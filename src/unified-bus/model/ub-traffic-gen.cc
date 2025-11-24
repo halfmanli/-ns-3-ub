@@ -127,7 +127,15 @@ void UbTrafficGen::ScheduleNextTasks()
 
             auto taskIt = m_tasks.find(taskId);
             if (taskIt != m_tasks.end()) {
-                auto app = DynamicCast<UbApp>(NodeList::GetNode(taskIt->second.sourceNode)->GetApplication(0));
+                Ptr<Node> node = NodeList::GetNode(taskIt->second.sourceNode);
+                Ptr<UbApp> app = nullptr;
+                for (uint32_t idx = 0; idx < node->GetNApplications(); ++idx) {
+                    app = DynamicCast<UbApp>(node->GetApplication(idx));
+                    if (app) {
+                        break;
+                    }
+                }
+                NS_ASSERT_MSG(app != nullptr, "UbApp not found on node " << taskIt->second.sourceNode);
                 Time taskDelay = Time(0);
                 if (!taskIt->second.delay.empty()) {
                     taskDelay = Time(taskIt->second.delay);

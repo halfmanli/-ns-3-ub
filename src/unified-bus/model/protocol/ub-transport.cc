@@ -484,6 +484,22 @@ void UbTransportChannel::RecvDataPacket(Ptr<Packet> p)
                   << " PacketSize: " << p->GetSize());
     UbFlowTag flowTag;
     p->PeekPacketTag(flowTag);
+    auto opcode = static_cast<TaOpcode>(TaHeader.GetTaOpcode());
+    uint32_t iniTaSsn = TaHeader.GetIniTaSsn();
+    if (TpHeader.GetLastPacket()) {
+        Ptr<UbController> controller = NodeList::GetNode(m_nodeId)->GetObject<UbController>();
+        if (controller) {
+            if (opcode == TaOpcode::TA_OPCODE_READ) {
+                controller->HandleReadRequest(utils::IpToNodeId(ipv4Header.GetSource()),
+                                              flowTag.GetFlowId(),
+                                              flowTag.GetFlowSize(),
+                                              pktHeader.GetPacketVL(),
+                                              iniTaSsn);
+            } else if (opcode == TaOpcode::TA_OPCODE_READ_RESPONSE) {
+                controller->HandleReadResponseData(flowTag.GetFlowId(), iniTaSsn);
+            }
+        }
+    }
     if (m_pktTraceEnabled) {
         UbPacketTraceTag traceTag;
         p->PeekPacketTag(traceTag);
