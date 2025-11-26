@@ -100,7 +100,11 @@ void UbFunction::DestroyJetty(uint32_t jettyNum)
     }
 }
 
-Ptr<UbWqe> UbFunction::CreateWqe(uint32_t src, uint32_t dest, uint32_t size, uint32_t wqeId)
+Ptr<UbWqe> UbFunction::CreateWqe(uint32_t src,
+                                 uint32_t dest,
+                                 uint32_t size,
+                                 uint32_t wqeId,
+                                 TaOpcode opcode)
 {
     NS_LOG_DEBUG(this);
     // 创建新的 WQE
@@ -109,6 +113,8 @@ Ptr<UbWqe> UbFunction::CreateWqe(uint32_t src, uint32_t dest, uint32_t size, uin
     ubWqe->SetDest(dest);
     ubWqe->SetSize(size);
     ubWqe->SetWqeId(wqeId);
+    ubWqe->SetType(opcode);
+    ubWqe->SetNeedsResponse(opcode == TaOpcode::TA_OPCODE_READ);
     return ubWqe;
 }
 
@@ -267,6 +273,10 @@ Ptr<UbWqeSegment> UbJetty::GenWqeSegment(Ptr<UbWqe> wqe, uint32_t segmentSize)
     segment->SetPriority(wqe->GetPriority());
     // 设置TA层信息
     segment->SetOrderType(wqe->GetOrderType());
+    segment->SetIniRcType(static_cast<uint8_t>(IniRcType::REQUESTER_CONTEXT));
+    segment->SetIniRcId(wqe->GetJettyNum());
+    segment->SetTvEnabled(false);
+    segment->SetRemoteSegment(false);
     // 设置网络层信息（从WQE复制）
     segment->SetSip(wqe->GetSip());
     segment->SetDip(wqe->GetDip());
@@ -285,6 +295,18 @@ Ptr<UbWqeSegment> UbJetty::GenWqeSegment(Ptr<UbWqe> wqe, uint32_t segmentSize)
                                               << ", dest=" << std::to_string(wqe->GetDest()));
 
     return segment;
+}
+
+void UbJetty::OnReadResponseCompleted(uint32_t wqeId)
+{
+    NS_LOG_INFO("Read response completed jetty=" << m_jettyNum << " wqeId=" << wqeId);
+    for (auto& wqe : m_wqeVector) {
+        if (wqe && wqe->GetWqeId() == wqeId) {
+            wqe->MarkResponseDone();
+            break;
+        }
+    }
+    CheckAndRemoveCompletedWqe();
 }
 
 void UbJetty::PushWqe(Ptr<UbWqe> ubWqe)
@@ -439,8 +461,14 @@ bool UbJetty::IsWqeCompleted(Ptr<UbWqe> wqe)
     uint32_t wqeSsnSize = wqe->GetTaSsnSize();
     uint32_t wqeEndSsn = wqeStartSsn + wqeSsnSize - 1;
 
-    // 如果WQE的最后一个分段已经被确认，则WQE完成
-    return (wqeEndSsn < m_taSsnSndUna);
+    bool requestCompleted = (wqeEndSsn < m_taSsnSndUna);
+    if (!requestCompleted) {
+        return false;
+    }
+    if (wqe->NeedsResponse() && !wqe->IsResponseDone()) {
+        return false;
+    }
+    return true;
 }
 
 void UbJetty::DoDispose()

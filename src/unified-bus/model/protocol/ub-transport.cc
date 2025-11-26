@@ -272,8 +272,8 @@ Ptr<Packet> UbTransportChannel::GenDataPacket(Ptr<UbWqeSegment> wqeSegment, uint
     TaHeader.SetTaOpcode(wqeSegment->GetType());
     TaHeader.SetIniTaSsn(wqeSegment->GetTaSsn());
     TaHeader.SetOrder(wqeSegment->GetOrderType());
-    TaHeader.SetIniRcType(0x01);
-    TaHeader.SetIniRcId(0xFFFFF);
+    TaHeader.SetIniRcType(wqeSegment->GetIniRcType());
+    TaHeader.SetIniRcId(wqeSegment->GetIniRcId());
     p->AddHeader(TaHeader);
     // add TpHeader
     UbTransportHeader TpHeader;
@@ -495,6 +495,41 @@ void UbTransportChannel::RecvDataPacket(Ptr<Packet> p)
         // 尾包被接收
         LastPacketReceivesNotify(m_nodeId, TpHeader.GetSrcTpn(), TpHeader.GetDestTpn(), TpHeader.GetTpMsn(),
             TpHeader.GetPsn(), m_dport);
+    }
+    bool isLastPacket = TpHeader.GetLastPacket();
+    uint8_t taOpcode = TaHeader.GetTaOpcode();
+    uint32_t iniTaSsn = TaHeader.GetIniTaSsn();
+    uint32_t iniRcId = TaHeader.GetIniRcId();
+    uint8_t iniRcType = TaHeader.GetIniRcType();
+    bool needAggregate = (taOpcode == static_cast<uint8_t>(TaOpcode::TA_OPCODE_READ)
+        || taOpcode == static_cast<uint8_t>(TaOpcode::TA_OPCODE_READ_RESPONSE));
+    uint64_t aggKey = 0;
+    if (needAggregate) {
+        aggKey = ComposeSegmentKey(iniRcId, iniTaSsn);
+        m_pendingSegmentBytes[aggKey] += MAExtTaHeader.GetLength();
+    }
+    if (isLastPacket) {
+        Ptr<UbTransaction> transaction = GetTransaction();
+        if (transaction) {
+            uint32_t aggregatedLength = MAExtTaHeader.GetLength();
+            if (needAggregate) {
+                auto it = m_pendingSegmentBytes.find(aggKey);
+                if (it != m_pendingSegmentBytes.end()) {
+                    aggregatedLength = static_cast<uint32_t>(it->second);
+                    m_pendingSegmentBytes.erase(it);
+                }
+            }
+            transaction->OnRemoteDataPacket(m_tpn,
+                                            utils::IpToNodeId(ipv4Header.GetSource()),
+                                            static_cast<TaOpcode>(taOpcode),
+                                            iniTaSsn,
+                                            flowTag.GetFlowId(),
+                                            flowTag.GetFlowSize(),
+                                            aggregatedLength,
+                                            TaHeader.GetOrder(),
+                                            iniRcType,
+                                            iniRcId);
+        }
     }
     if (IsRepeatPacket(psn)) {
         TpHeader.SetTPOpcode(TpOpcode::TP_OPCODE_ACK_WITHOUT_CETPH); // 包类型变为ack

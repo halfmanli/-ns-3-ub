@@ -40,8 +40,18 @@ void UbTrafficGen::AddTask(TrafficRecord record)
     }
     m_tasks[taskId] = record;
     for (const auto &dependId : record.dependOnPhases) {
-        m_dependencies[taskId].insert(m_dependOnPhasesToTaskId[dependId].begin(),
-            m_dependOnPhasesToTaskId[dependId].end());
+        if (dependId == record.phaseId) {
+            NS_LOG_WARN("Task " << taskId << " (phase " << record.phaseId
+                                 << ") depends on itself, skipping to avoid deadlock");
+            continue;
+        }
+        auto phaseIt = m_dependOnPhasesToTaskId.find(dependId);
+        if (phaseIt == m_dependOnPhasesToTaskId.end() || phaseIt->second.empty()) {
+            NS_LOG_WARN("Task " << taskId << " depends on phase " << dependId
+                                 << " but no tasks are registered for that phase");
+            continue;
+        }
+        m_dependencies[taskId].insert(phaseIt->second.begin(), phaseIt->second.end());
     }
 
     // 设置初始状态

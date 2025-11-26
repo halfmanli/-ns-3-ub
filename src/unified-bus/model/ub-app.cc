@@ -94,8 +94,14 @@ void UbApp::SendTraffic(TrafficRecord record)
         std::vector<uint32_t> threadIds = {0, 1};
         ldstInstance->HandleLdstTask(record.sourceNode, record.destNode, record.dataSize,
                           record.taskId, type, threadIds, 0);
-    } else if (record.opType == "URMA_WRITE") {
+    } else if (record.opType == "URMA_WRITE" || record.opType == "URMA_READ") {
         // URMA发送
+        auto opcodeIt = TaOpcodeMap.find(record.opType);
+        if (opcodeIt == TaOpcodeMap.end()) {
+            NS_LOG_ERROR("Unsupported URMA opcode: " << record.opType);
+            return;
+        }
+        TaOpcode opcode = opcodeIt->second;
         Ptr<UbFunction> ubFunc = GetNode()->GetObject<UbController>()->GetUbFunction();
         Ptr<UbTransaction> ubTa = GetNode()->GetObject<UbController>()->GetUbTransaction();
         bool jettyExist = ubFunc->IsJettyExists(m_jettyNum);
@@ -117,7 +123,8 @@ void UbApp::SendTraffic(TrafficRecord record)
             WqeTaskStartsNotify(GetNode()->GetId(), m_jettyNum, record.taskId);
             NS_LOG_INFO("[APPLICATION INFO] taskId: " << record.taskId << ",start time:" <<
                 Simulator::Now().GetNanoSeconds() << "ns");
-            Ptr<UbWqe> wqe = ubFunc->CreateWqe(record.sourceNode, record.destNode, record.dataSize, record.taskId);
+            Ptr<UbWqe> wqe = ubFunc->CreateWqe(record.sourceNode, record.destNode, record.dataSize,
+                                               record.taskId, opcode);
             ubFunc->PushWqeToJetty(wqe, m_jettyNum);
         }
         m_jettyNum++; // m_jettyNum 在client里是唯一的，不重复的

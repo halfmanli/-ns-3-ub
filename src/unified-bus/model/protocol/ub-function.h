@@ -55,7 +55,11 @@ namespace ns3 {
          * @brief Assemble wqe
          * @param Client传入URMA任务
          */
-        Ptr<UbWqe> CreateWqe(uint32_t src, uint32_t dest, uint32_t size, uint32_t wqeId);
+        Ptr<UbWqe> CreateWqe(uint32_t src,
+                             uint32_t dest,
+                             uint32_t size,
+                             uint32_t wqeId,
+                             TaOpcode opcode);
 
         /**
          * @brief Assemble wqe and push back in Jetty
@@ -166,6 +170,8 @@ namespace ns3 {
         void SetNodeId(uint32_t nodeId) {m_nodeId = nodeId; }
 
         uint32_t GetNodeId() { return m_nodeId; }
+
+        void OnReadResponseCompleted(uint32_t wqeId);
 
     private:
         Ptr<UbTransaction> GetTransaction();

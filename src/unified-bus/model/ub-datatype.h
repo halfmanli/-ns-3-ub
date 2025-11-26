@@ -296,6 +296,7 @@ public:
         m_priority = priority;
     }
 
+
     // ========== 动态信息 ==========
     uint64_t GetBytesLeft() const
     {
@@ -655,6 +656,29 @@ public:
 
     void SetOrderType(OrderType type) { m_order = type; }
     OrderType GetOrderType() { return m_order; }
+
+    void SetNeedsResponse(bool needsResponse)
+    {
+        m_waitingResponse = needsResponse;
+        if (!needsResponse) {
+            m_responseDone = true;
+        }
+    }
+
+    bool NeedsResponse() const
+    {
+        return m_waitingResponse;
+    }
+
+    void MarkResponseDone()
+    {
+        m_responseDone = true;
+    }
+
+    bool IsResponseDone() const
+    {
+        return m_responseDone;
+    }
 private:
     // ========== 全局信息 ==========
     uint32_t m_wqeId;   // WQE标识符（Node范围内唯一）。仅用于数据收集。
@@ -678,6 +702,8 @@ private:
     uint32_t m_taSsnStart; // TA层起始分段序号 (Segment Sequence Number)
     uint32_t m_taSsnSize;  // TA层分段数量
     OrderType m_order = OrderType::ORDER_NO;
+    bool m_waitingResponse = false;
+    bool m_responseDone = false;
 
     // ========== TA层动态信息 (追踪WQE segment的完成) ==========
     uint32_t m_bytesLeft = 0; // 剩余的字节数
@@ -988,6 +1014,46 @@ public:
     void SetTpn(uint32_t tpn) { m_tpn = tpn; }
 
     uint32_t GetTpn() { return m_tpn; }
+
+    void SetIniRcType(uint8_t type)
+    {
+        m_iniRcType = type;
+    }
+
+    uint8_t GetIniRcType() const
+    {
+        return m_iniRcType;
+    }
+
+    void SetIniRcId(uint32_t id)
+    {
+        m_iniRcId = id;
+    }
+
+    uint32_t GetIniRcId() const
+    {
+        return m_iniRcId;
+    }
+
+    void SetTvEnabled(bool enabled)
+    {
+        m_tvEnabled = enabled;
+    }
+
+    bool IsTvEnabled() const
+    {
+        return m_tvEnabled;
+    }
+
+    void SetRemoteSegment(bool remote)
+    {
+        m_remoteSegment = remote;
+    }
+
+    bool IsRemoteSegment() const
+    {
+        return m_remoteSegment;
+    }
 private:
     // ========== 任务描述信息 ==========
     uint32_t m_src{0};                              // 源节点标识符
@@ -1018,6 +1084,10 @@ private:
 
     // ========== TP层动态信息 (发送时实时更新) ==========
     uint32_t m_bytesLeft{0}; // 剩余字节数
+    uint8_t m_iniRcType{static_cast<uint8_t>(IniRcType::REQUESTER_CONTEXT)};
+    uint32_t m_iniRcId{0};
+    bool m_tvEnabled{false};
+    bool m_remoteSegment{false};
 };
 
 /**
