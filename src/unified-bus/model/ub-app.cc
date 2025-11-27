@@ -112,6 +112,18 @@ void UbApp::SendTraffic(TrafficRecord record)
             return;
         }
         ubFunc->CreateJetty(record.sourceNode, record.destNode, m_jettyNum);
+        
+        // 设置 Service Mode
+        TransactionServiceMode mode = TransactionServiceMode::ROI; // 默认ROI
+        if (record.serviceMode == "ROT") {
+            mode = TransactionServiceMode::ROT;
+        } else if (record.serviceMode == "ROL") {
+            mode = TransactionServiceMode::ROL;
+        } else if (record.serviceMode == "UNO") {
+            mode = TransactionServiceMode::UNO;
+        }
+        ubTa->SetTransactionServiceMode(m_jettyNum, mode);
+
         vector<uint32_t> m_tpns = m_tpnConn.GetTpns(
             m_getTpnRule, m_useShortestPath, record.sourceNode,
             record.destNode, UINT32_MAX, UINT32_MAX, record.priority);

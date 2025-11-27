@@ -92,7 +92,8 @@ private:
        PRIORITY,
        DELAY,
        PHASEID,
-       DEPENDONPHASES
+       DEPENDONPHASES,
+       SERVICEMODE
     };
 
     struct NodeEle {

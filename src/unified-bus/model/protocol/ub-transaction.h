@@ -121,8 +121,34 @@ namespace ns3 {
         Callback<void, Ptr<UbWqeSegment>> m_pushWqeSegmentToTpCb;
         // 记录每个jetty对应的serviceMode
         std::map<uint32_t, TransactionServiceMode> m_serviceMode;
+        TransactionServiceMode m_defaultServiceMode = TransactionServiceMode::ROI; // 默认服务模式
+
         // 每个jetty存储wqe的id顺序
         std::map<uint32_t, std::vector<uint32_t>> m_jettyOrderedWqe;
+        
+        // ROT Support
+        struct PendingPacket {
+            uint32_t tpn;
+            uint32_t remoteNodeId;
+            TaOpcode opcode;
+            uint32_t iniTaSsn;
+            uint32_t flowId;
+            uint32_t flowSize;
+            uint32_t payloadLen;
+            uint8_t order;
+            uint8_t iniRcType;
+            uint32_t iniRcId;
+        };
+
+        struct RotState {
+             uint32_t nextExpectedSsn = 0;
+             std::map<uint32_t, PendingPacket> buffer;
+        };
+        std::unordered_map<uint32_t, RotState> m_rotRecvStates;
+
+        void ProcessRotPacket(const PendingPacket& packet);
+        void DeliverPacket(const PendingPacket& packet);
+
         struct ReadWqeState {
             Ptr<UbWqe> wqe;
             uint32_t jettyNum;

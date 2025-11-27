@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+#include "ns3/enum.h"
 #include "ns3/log.h"
 #include "ns3/simulator.h"
 
@@ -16,7 +17,15 @@ TypeId UbTransaction::GetTypeId(void)
 {
     static TypeId tid = TypeId("ns3::UbTransaction")
         .SetParent<Object>()
-        .SetGroupName("UnifiedBus");
+        .SetGroupName("UnifiedBus")
+        .AddAttribute("DefaultServiceMode",
+                      "Default Transaction Service Mode (ROI=0, ROT=1, ROL=2, UNO=3)",
+                      EnumValue(TransactionServiceMode::ROI),
+                      MakeEnumAccessor(&UbTransaction::m_defaultServiceMode),
+                      MakeEnumChecker(TransactionServiceMode::ROI, "ROI",
+                                      TransactionServiceMode::ROT, "ROT",
+                                      TransactionServiceMode::ROL, "ROL",
+                                      TransactionServiceMode::UNO, "UNO"));
     return tid;
 }
 
@@ -56,6 +65,29 @@ void UbTransaction::OnRemoteDataPacket(uint32_t tpn,
                                        uint8_t iniRcType,
                                        uint32_t iniRcId)
 {
+    TransactionServiceMode mode = m_defaultServiceMode;
+    // 如果是Target接收请求，iniRcId通常对应JettyNum
+    // 如果是Initiator接收响应，iniRcId也对应JettyNum
+    if (m_serviceMode.find(iniRcId) != m_serviceMode.end()) {
+        mode = m_serviceMode[iniRcId];
+    }
+
+    if (mode == TransactionServiceMode::ROT) {
+        PendingPacket packet;
+        packet.tpn = tpn;
+        packet.remoteNodeId = remoteNodeId;
+        packet.opcode = opcode;
+        packet.iniTaSsn = iniTaSsn;
+        packet.flowId = flowId;
+        packet.flowSize = flowSize;
+        packet.payloadLen = payloadLen;
+        packet.order = order;
+        packet.iniRcType = iniRcType;
+        packet.iniRcId = iniRcId;
+        ProcessRotPacket(packet);
+        return;
+    }
+
     switch (opcode) {
         case TaOpcode::TA_OPCODE_READ:
             NS_LOG_INFO("Target received READ request tpn=" << tpn
@@ -345,10 +377,14 @@ void UbTransaction::TriggerTpTransmit(uint32_t jettyNum)
 bool UbTransaction::IsOrderedByInitiator(uint32_t jettyNum, Ptr<UbWqe> wqe)
 {
     if (m_serviceMode.find(jettyNum) == m_serviceMode.end()) {
-        return false;
-    }
-    if (m_serviceMode[jettyNum] != TransactionServiceMode::ROI) { // 不是ROI，直接返回true
-        return true;
+        // 若未单独设置，使用默认模式检查
+        if (m_defaultServiceMode != TransactionServiceMode::ROI) {
+            return true;
+        }
+    } else {
+        if (m_serviceMode[jettyNum] != TransactionServiceMode::ROI) { // 不是ROI，直接返回true
+            return true;
+        }
     }
     bool res = false;
     bool orderedEmpty = m_jettyOrderedWqe[jettyNum].empty();
@@ -378,14 +414,20 @@ void UbTransaction::SetTransactionServiceMode(uint32_t jettyNum, TransactionServ
     if (mode == TransactionServiceMode::ROI && m_jettyOrderedWqe.find(jettyNum) == m_jettyOrderedWqe.end()) {
         m_jettyOrderedWqe[jettyNum] = std::vector<uint32_t>();
     }
+    if (mode == TransactionServiceMode::ROT && m_rotRecvStates.find(jettyNum) == m_rotRecvStates.end()) {
+        m_rotRecvStates[jettyNum] = RotState();
+        // 默认期望的初始SSN为0，如果协议规定握手时同步，这里需要调整
+        m_rotRecvStates[jettyNum].nextExpectedSsn = 0; 
+        NS_LOG_INFO("Initialize ROT state for jetty " << jettyNum);
+    }
 }
 
 TransactionServiceMode UbTransaction::GetTransactionServiceMode(uint32_t jettyNum)
 {
     if (m_serviceMode.find(jettyNum) != m_serviceMode.end()) {
         return m_serviceMode[jettyNum];
-    } else { //默认为ROI
-        return TransactionServiceMode::ROI;
+    } else { //返回默认
+        return m_defaultServiceMode;
     }
 }
 
@@ -408,16 +450,20 @@ bool UbTransaction::IsUnreliable(Ptr<UbWqe> wqe)
 
 void UbTransaction::AddWqe(uint32_t jettyNum, Ptr<UbWqe> wqe)
 {
+    TransactionServiceMode mode = m_defaultServiceMode;
     if (m_serviceMode.find(jettyNum) != m_serviceMode.end()) {
-        // ROI模式且wqe是RO或SO
-        if (m_serviceMode[jettyNum] == TransactionServiceMode::ROI
-            && (wqe->GetOrderType() == OrderType::ORDER_RELAX || wqe->GetOrderType() == OrderType::ORDER_STRONG)) {
-            m_jettyOrderedWqe[jettyNum].push_back(wqe->GetWqeId());
-        }
+        mode = m_serviceMode[jettyNum];
     } else {
-        SetTransactionServiceMode(jettyNum, TransactionServiceMode::ROI);
-        AddWqe(jettyNum, wqe);
+        // 初始化默认状态
+        SetTransactionServiceMode(jettyNum, mode);
     }
+
+    // ROI模式且wqe是RO或SO
+    if (mode == TransactionServiceMode::ROI
+        && (wqe->GetOrderType() == OrderType::ORDER_RELAX || wqe->GetOrderType() == OrderType::ORDER_STRONG)) {
+        m_jettyOrderedWqe[jettyNum].push_back(wqe->GetWqeId());
+    }
+
     if (wqe && wqe->GetType() == TaOpcode::TA_OPCODE_READ) {
         NS_LOG_INFO("Initiator enqueue READ WQE jetty=" << jettyNum
                     << " wqeId=" << wqe->GetWqeId()
@@ -553,6 +599,90 @@ void UbTransaction::HandleIncomingReadResponse(uint32_t iniRcId,
         if (jetty) {
             jetty->OnReadResponseCompleted(wqeId);
         }
+    }
+}
+
+void UbTransaction::ProcessRotPacket(const PendingPacket& packet)
+{
+    uint32_t jettyNum = packet.iniRcId;
+    auto it = m_rotRecvStates.find(jettyNum);
+    if (it == m_rotRecvStates.end()) {
+        NS_LOG_WARN("ROT state not found for jetty " << jettyNum << ", fallback to direct deliver");
+        DeliverPacket(packet);
+        return;
+    }
+
+    RotState& state = it->second;
+    uint32_t ssn = packet.iniTaSsn;
+
+    NS_LOG_INFO("ROT Process: jetty=" << jettyNum << " ssn=" << ssn << " expected=" << state.nextExpectedSsn);
+
+    if (ssn == state.nextExpectedSsn) {
+        // 顺序到达
+        DeliverPacket(packet);
+        state.nextExpectedSsn++;
+
+        // 检查缓存中是否有后续包
+        while (!state.buffer.empty()) {
+            auto bufIt = state.buffer.begin();
+            if (bufIt->first == state.nextExpectedSsn) {
+                NS_LOG_INFO("ROT Deliver Buffered: jetty=" << jettyNum << " ssn=" << bufIt->first);
+                DeliverPacket(bufIt->second);
+                state.nextExpectedSsn++;
+                state.buffer.erase(bufIt);
+            } else {
+                break;
+            }
+        }
+    } else if (ssn > state.nextExpectedSsn) {
+        // 乱序到达（超前），缓存
+        NS_LOG_INFO("ROT Buffer: jetty=" << jettyNum << " ssn=" << ssn << " expected=" << state.nextExpectedSsn);
+        // TODO: 增加缓存大小限制检查
+        state.buffer[ssn] = packet;
+    } else {
+        // 过期包（重复包），丢弃
+        NS_LOG_WARN("ROT Drop Duplicate/Expired: jetty=" << jettyNum << " ssn=" << ssn << " expected=" << state.nextExpectedSsn);
+    }
+}
+
+void UbTransaction::DeliverPacket(const PendingPacket& packet)
+{
+    switch (packet.opcode) {
+        case TaOpcode::TA_OPCODE_READ:
+            NS_LOG_INFO("Target received READ request tpn=" << packet.tpn
+                        << " fromNode=" << packet.remoteNodeId
+                        << " iniTaSsn=" << packet.iniTaSsn
+                        << " iniRcId=" << packet.iniRcId
+                        << " payloadLen=" << packet.payloadLen);
+            HandleIncomingReadRequest(packet.tpn, packet.remoteNodeId, packet.iniTaSsn, packet.flowId, packet.payloadLen, packet.order, packet.iniRcType, packet.iniRcId);
+            break;
+        case TaOpcode::TA_OPCODE_READ_RESPONSE:
+            NS_LOG_INFO("Initiator received READ response tpn=" << packet.tpn
+                        << " fromNode=" << packet.remoteNodeId
+                        << " iniTaSsn=" << packet.iniTaSsn
+                        << " iniRcId=" << packet.iniRcId
+                        << " payloadLen=" << packet.payloadLen);
+            HandleIncomingReadResponse(packet.iniRcId, packet.iniTaSsn, packet.payloadLen);
+            break;
+        case TaOpcode::TA_OPCODE_WRITE_NOTIFY:
+            NS_LOG_INFO("Target received WRITE_NOTIFY tpn=" << packet.tpn
+                        << " fromNode=" << packet.remoteNodeId
+                        << " iniTaSsn=" << packet.iniTaSsn
+                        << " iniRcId=" << packet.iniRcId);
+            // Notify logic can be added here if needed in TA layer.
+            // Currently it's mainly handled in TP layer logging or upper layer callbacks?
+            // For now, just consuming the SSN is the key for ROT.
+            break;
+        case TaOpcode::TA_OPCODE_WRITE:
+            NS_LOG_INFO("Target received WRITE tpn=" << packet.tpn
+                        << " fromNode=" << packet.remoteNodeId
+                        << " iniTaSsn=" << packet.iniTaSsn
+                        << " iniRcId=" << packet.iniRcId);
+            // WRITE usually doesn't trigger TA level events, but ROT needs to order it.
+            break;
+        default:
+            NS_LOG_WARN("Unsupported Opcode in ROT DeliverPacket: " << static_cast<int>(packet.opcode));
+            break;
     }
 }
 

@@ -6,6 +6,7 @@
 #include <chrono>
 #include <iomanip>
 #include "ns3/core-module.h"
+#include "protocol/ub-transaction.h"
 
 using namespace std;
 using namespace ns3;
@@ -24,6 +25,7 @@ struct TrafficRecord
     string delay;
     int phaseId;
     vector<uint32_t> dependOnPhases;
+    string serviceMode;
 };
 
 constexpr long DEFAULT_PORT_BUFFER_SIZE = 2097152;

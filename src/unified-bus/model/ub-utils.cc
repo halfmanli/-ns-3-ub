@@ -742,6 +742,9 @@ void UbUtils::SetRecord(int fieldCount, string field, TrafficRecord &record)
             }
             break;
         }
+        case FIELDCOUNT::SERVICEMODE:
+            record.serviceMode = field;
+            break;
     }
 }
 
