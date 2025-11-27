@@ -94,7 +94,9 @@ void UbApp::SendTraffic(TrafficRecord record)
         std::vector<uint32_t> threadIds = {0, 1};
         ldstInstance->HandleLdstTask(record.sourceNode, record.destNode, record.dataSize,
                           record.taskId, type, threadIds, 0);
-    } else if (record.opType == "URMA_WRITE" || record.opType == "URMA_READ") {
+    } else if (record.opType == "URMA_WRITE"
+               || record.opType == "URMA_WRITE_NOTIFY"
+               || record.opType == "URMA_READ") {
         // URMA发送
         auto opcodeIt = TaOpcodeMap.find(record.opType);
         if (opcodeIt == TaOpcodeMap.end()) {

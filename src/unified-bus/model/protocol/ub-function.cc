@@ -115,6 +115,9 @@ Ptr<UbWqe> UbFunction::CreateWqe(uint32_t src,
     ubWqe->SetWqeId(wqeId);
     ubWqe->SetType(opcode);
     ubWqe->SetNeedsResponse(opcode == TaOpcode::TA_OPCODE_READ);
+    if (opcode == TaOpcode::TA_OPCODE_WRITE_NOTIFY) {
+        ubWqe->EnableWriteNotify();
+    }
     return ubWqe;
 }
 
@@ -203,23 +206,30 @@ Ptr<UbWqeSegment> UbJetty::GetNextWqeSegment()
         return nullptr;
     }
 
-    // 获取第一个未完成的 WQE
     Ptr<UbWqe> currentWqe = nullptr;
-    for (auto it = m_wqeVector.begin(); it != m_wqeVector.end(); ++it) {
-        if (*it && !(*it)->IsSentCompleted()) {
-            currentWqe = *it;
-            // WQE初始发送状态为False，当TA根据事务序判断当前WQE可以发送后，修改为True，即可发送。
-            if (currentWqe->CanSend()) {
-                break;
+    bool sendNotifySegment = false;
+    for (auto& wqe : m_wqeVector) {
+        if (!wqe || wqe->IsSentCompleted()) {
+            continue;
+        }
+        if (!wqe->CanSend()) {
+            auto ubTa = GetTransaction();
+            if (ubTa->IsOrderedByInitiator(m_jettyNum, wqe)) {
+                wqe->SetCanSend(true);
             } else {
-                // 调用TA，判断currentWqe是否允许发送
-                auto ubTa = GetTransaction();
-                if (ubTa->IsOrderedByInitiator(m_jettyNum, currentWqe)) {
-                    currentWqe->SetCanSend(true);
-                    break;
-                }
+                continue;
             }
         }
+        if (wqe->CanSendNotifySegment()) {
+            currentWqe = wqe;
+            sendNotifySegment = true;
+            break;
+        }
+        if (wqe->GetBytesLeft() == 0) {
+            continue;
+        }
+        currentWqe = wqe;
+        break;
     }
 
     if (!currentWqe) {
@@ -227,20 +237,29 @@ Ptr<UbWqeSegment> UbJetty::GetNextWqeSegment()
         return nullptr;
     }
 
-    if (!currentWqe->CanSend()) {
-        NS_LOG_DEBUG("No unfinished WQE available to send");
-        return nullptr;
+    Ptr<UbWqeSegment> segment = nullptr;
+    if (sendNotifySegment) {
+        segment = GenNotifySegment(currentWqe);
+        if (!segment) {
+            return nullptr;
+        }
+        currentWqe->MarkNotifySegmentSent();
+    } else {
+        uint64_t segmentSize = currentWqe->GetBytesLeft();
+        if (segmentSize == 0) {
+            return nullptr;
+        }
+        if (segmentSize > UB_WQE_TA_SEGMENT_BYTE) {
+            segmentSize = UB_WQE_TA_SEGMENT_BYTE;
+        }
+        segment = GenWqeSegment(currentWqe, segmentSize);
+        if (!segment) {
+            return nullptr;
+        }
+        currentWqe->UpdateSentBytes(segmentSize);
     }
-
-    uint64_t segmentSize = currentWqe->GetBytesLeft();
-    if (segmentSize > UB_WQE_TA_SEGMENT_BYTE) {
-        segmentSize = UB_WQE_TA_SEGMENT_BYTE;
-    }
-
-    Ptr<UbWqeSegment> segment = GenWqeSegment(currentWqe, segmentSize);
     segment->SetTaskId(currentWqe->GetWqeId());
     segment->SetWqeSize(currentWqe->GetSize());
-    currentWqe->UpdateSentBytes(segmentSize);
     IncreaseTaSsnSndNxt(); // 更新下一个待发送的分段序号
 
     return segment;
@@ -268,7 +287,8 @@ Ptr<UbWqeSegment> UbJetty::GenWqeSegment(Ptr<UbWqe> wqe, uint32_t segmentSize)
     segment->SetDest(wqe->GetDest());
     segment->SetSport(wqe->GetSport());
     segment->SetDport(wqe->GetDport());
-    segment->SetType(wqe->GetType());
+    TaOpcode opcode = wqe->HasWriteNotify() ? TaOpcode::TA_OPCODE_WRITE : wqe->GetType();
+    segment->SetType(opcode);
     segment->SetSize(segmentSize);
     segment->SetPriority(wqe->GetPriority());
     // 设置TA层信息
@@ -297,6 +317,35 @@ Ptr<UbWqeSegment> UbJetty::GenWqeSegment(Ptr<UbWqe> wqe, uint32_t segmentSize)
     return segment;
 }
 
+Ptr<UbWqeSegment> UbJetty::GenNotifySegment(Ptr<UbWqe> wqe)
+{
+    if (!wqe || !wqe->HasWriteNotify()) {
+        return nullptr;
+    }
+    Ptr<UbWqeSegment> segment = CreateObject<UbWqeSegment>();
+    segment->SetSrc(wqe->GetSrc());
+    segment->SetDest(wqe->GetDest());
+    segment->SetSport(wqe->GetSport());
+    segment->SetDport(wqe->GetDport());
+    segment->SetType(TaOpcode::TA_OPCODE_WRITE_NOTIFY);
+    segment->SetSize(UB_NOTIFY_DATA_BYTE);
+    segment->SetPriority(wqe->GetPriority());
+    segment->SetOrderType(wqe->GetOrderType());
+    segment->SetIniRcType(static_cast<uint8_t>(IniRcType::REQUESTER_CONTEXT));
+    segment->SetIniRcId(wqe->GetJettyNum());
+    segment->SetTvEnabled(false);
+    segment->SetRemoteSegment(false);
+    segment->SetSip(wqe->GetSip());
+    segment->SetDip(wqe->GetDip());
+    segment->SetJettyNum(wqe->GetJettyNum());
+    segment->SetTaMsn(wqe->GetTaMsn());
+    segment->SetTaSsn(m_taSsnSndNxt);
+    NS_LOG_INFO("[NOTIFY] Jetty " << m_jettyNum
+                << " generates notify segment for wqeId=" << wqe->GetWqeId()
+                << " ssn=" << m_taSsnSndNxt);
+    return segment;
+}
+
 void UbJetty::OnReadResponseCompleted(uint32_t wqeId)
 {
     NS_LOG_INFO("Read response completed jetty=" << m_jettyNum << " wqeId=" << wqeId);
@@ -314,12 +363,14 @@ void UbJetty::PushWqe(Ptr<UbWqe> ubWqe)
     ubWqe->SetJettyNum(m_jettyNum);
     ubWqe->SetTaMsn(m_taMsnCnt);
     ubWqe->SetTaSsnStart(m_taSsnCnt);
-    uint64_t ssnSize = (ubWqe->GetSize() + UB_WQE_TA_SEGMENT_BYTE - 1) / UB_WQE_TA_SEGMENT_BYTE;
-    ubWqe->SetTaSsnSize(ssnSize);
+    uint64_t dataSegments = (ubWqe->GetSize() + UB_WQE_TA_SEGMENT_BYTE - 1) / UB_WQE_TA_SEGMENT_BYTE;
+    ubWqe->SetDataSegmentCount(static_cast<uint32_t>(dataSegments));
+    uint64_t totalSegments = dataSegments + (ubWqe->HasWriteNotify() ? 1 : 0);
+    ubWqe->SetTaSsnSize(totalSegments);
 
     // 更新 Jetty 的 MSN 和 SSN 计数器
     m_taMsnCnt++;
-    m_taSsnCnt += ssnSize;
+    m_taSsnCnt += totalSegments;
 
     // 加入队列
     m_wqeVector.push_back(ubWqe);
@@ -362,6 +413,19 @@ bool UbJetty::ProcessWqeSegmentComplete(uint32_t taSsnAck)
         GetTransaction()->TriggerTpTransmit(m_jettyNum);
     }
 
+    // 如果该SSN属于某个WQE的Notify段，记录ACK
+    for (auto& wqe : m_wqeVector) {
+        if (!wqe || !wqe->HasWriteNotify()) {
+            continue;
+        }
+        uint64_t start = wqe->GetTaSsnStart();
+        uint64_t notifySsn = start + wqe->GetDataSegmentCount();
+        if (taSsnAck == notifySsn) {
+            wqe->MarkNotifyAcked();
+            break;
+        }
+    }
+
     // 计算在 bitset 中的相对位置
     uint32_t bitIndex = taSsnAck - m_taSsnSndUna;
 
@@ -397,6 +461,16 @@ bool UbJetty::ProcessWqeSegmentComplete(uint32_t taSsnAck)
         // 手动右移 bitset
         uint32_t shiftCount = m_taSsnSndUna - oldSndUna;
         RightShiftBitset(shiftCount);
+
+        bool notifyReady = false;
+        for (auto& wqe : m_wqeVector) {
+            if (wqe && wqe->TryMarkNotifyReady(m_taSsnSndUna)) {
+                notifyReady = true;
+            }
+        }
+        if (notifyReady) {
+            GetTransaction()->TriggerScheduleWqeSegment(m_jettyNum);
+        }
 
         // 检查并移除已完成的 WQE
         CheckAndRemoveCompletedWqe();
@@ -463,6 +537,9 @@ bool UbJetty::IsWqeCompleted(Ptr<UbWqe> wqe)
 
     bool requestCompleted = (wqeEndSsn < m_taSsnSndUna);
     if (!requestCompleted) {
+        return false;
+    }
+    if (!wqe->IsNotifyAcked()) {
         return false;
     }
     if (wqe->NeedsResponse() && !wqe->IsResponseDone()) {

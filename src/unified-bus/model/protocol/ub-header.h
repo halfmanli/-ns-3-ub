@@ -52,10 +52,6 @@ private:
 
     // 常量定义
     uint32_t totalHeaderSize = 2;        // 2 bytes total
-    uint8_t configControl = 0x00;        // Config value for control credit header
-    uint8_t configPacketIpV4 = 0x03;     // Config value for ipv4 packet header
-    uint8_t configPacketIpV6 = 0x04;     // Config value for ipv6 packet header
-    uint8_t configPacketUbMem = 0x09;    // Config value for UB memory packet header
 };
 
 /**
@@ -137,7 +133,6 @@ private:
 };
 
 /**
- * \ingroup ub-header
  * \brief Packet header for UB DataLink Packet Header (LPH)
  *
  * 简易实现
@@ -704,6 +699,47 @@ private:
     // 常量定义
     static const uint32_t totalHeaderSize = 16;    // 总头部大小 (16字节)
     static const uint32_t maxTokenId = 0xFFFFF;    // Token ID最大值 (20位: 0xFFFFF)
+};
+
+/**
+ * \ingroup ub-header
+ * \brief Notify Transaction Extended Header (NTFETAH)
+ *
+ * 仅用于 Write_with_notify 尾包，携带 Notify 写入地址等信息。
+ * 报文头格式：24 字节
+ *      字节0-7  : [Address:64]
+ *      字节8-11 : [Notify Token ID:20][Reserved:12]（实现按32bit存储）
+ *      字节12-15: [Notify Token Value:32]
+ *      字节16-23: [Notify Data:64]
+ */
+class UbNtfExtTah : public Header {
+public:
+    UbNtfExtTah();
+    virtual ~UbNtfExtTah();
+
+    static TypeId GetTypeId(void);
+    TypeId GetInstanceTypeId(void) const override;
+    void Print(std::ostream &os) const override;
+    void Serialize(Buffer::Iterator start) const override;
+    uint32_t Deserialize(Buffer::Iterator start) override;
+    uint32_t GetSerializedSize(void) const override;
+
+    void SetAddress(uint64_t address);
+    void SetNotifyTokenId(uint32_t tokenId);
+    void SetNotifyTokenValue(uint32_t tokenValue);
+    void SetNotifyData(uint64_t data);
+
+    uint64_t GetAddress() const;
+    uint32_t GetNotifyTokenId() const;
+    uint32_t GetNotifyTokenValue() const;
+    uint64_t GetNotifyData() const;
+
+private:
+    static const uint32_t totalHeaderSize = 24;
+    uint64_t m_address = 0;
+    uint32_t m_tokenId = 0;      // 低20位有效
+    uint32_t m_tokenValue = 0;
+    uint64_t m_notifyData = 0;
 };
 
 /**

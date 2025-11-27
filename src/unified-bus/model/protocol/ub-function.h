@@ -91,6 +91,7 @@ namespace ns3 {
         void RightShiftBitset(uint32_t shiftCount);
 
         Ptr<UbWqeSegment> GenWqeSegment(Ptr<UbWqe> wqe, uint32_t segment_size);
+        Ptr<UbWqeSegment> GenNotifySegment(Ptr<UbWqe> wqe);
 
         void Init();
 
