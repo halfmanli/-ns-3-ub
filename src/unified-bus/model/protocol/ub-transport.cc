@@ -4,6 +4,7 @@
 #include "ns3/ub-controller.h"
 #include "ns3/ub-transaction.h"
 #include "ns3/ub-caqm.h"
+#include "ns3/ub-header.h"
 #include "../ub-network-address.h"
 #include "ns3/node.h"
 #include "ns3/ub-switch.h"
@@ -225,6 +226,7 @@ uint32_t UbTransportChannel::GetNextPacketSize()
 {
     uint32_t pktSize = 0;
     UbMAExtTah MAExtTaHeader;
+    UbNtfExtTah NtfExtTaHeader;
     UbTransactionHeader TransactionHeader;
     UbTransportHeader  TransportHeader;
     UdpHeader   UHeader;
@@ -238,7 +240,8 @@ uint32_t UbTransportChannel::GetNextPacketSize()
     uint32_t Ipv4HeaderSize = I4Header.GetSerializedSize();
     uint32_t UbDataLinkPktSize = DataLinkPacketHeader.GetSerializedSize();
 
-    uint32_t headerSize = MAExtTaHeaderSize + UbTransactionHeaderSize + UbTransportHeaderSize
+    uint32_t NtfExtTaHeaderSize = NtfExtTaHeader.GetSerializedSize();
+    uint32_t commonHeaderSize = UbTransactionHeaderSize + UbTransportHeaderSize
                           + UdpHeaderSize + Ipv4HeaderSize + UbDataLinkPktSize;
 
     if (!m_ackQ.empty()) {
@@ -253,6 +256,8 @@ uint32_t UbTransportChannel::GetNextPacketSize()
         if (payload_size > UB_MTU_BYTE) {
             payload_size = UB_MTU_BYTE;
         }
+        bool isNotifySegment = currentSegment->GetType() == TaOpcode::TA_OPCODE_WRITE_NOTIFY;
+        uint32_t headerSize = commonHeaderSize + (isNotifySegment ? NtfExtTaHeaderSize : MAExtTaHeaderSize);
         pktSize = payload_size + headerSize;
         return pktSize;
     }
@@ -263,17 +268,29 @@ Ptr<Packet> UbTransportChannel::GenDataPacket(Ptr<UbWqeSegment> wqeSegment, uint
     Ptr<Packet> p = Create<Packet>(payload_size);
     UbFlowTag flowTag(wqeSegment->GetTaskId(), wqeSegment->GetWqeSize());
     p->AddPacketTag(flowTag);
-    // add UbMAExtTah
-    UbMAExtTah MAExtTaHeader;
-    MAExtTaHeader.SetLength(payload_size);
-    p->AddHeader(MAExtTaHeader);
+    bool isNotifySegment = wqeSegment->GetType() == TaOpcode::TA_OPCODE_WRITE_NOTIFY;
+    if (isNotifySegment) {
+        UbNtfExtTah ntfHeader;
+        ntfHeader.SetAddress(0);
+        ntfHeader.SetNotifyTokenId(0);
+        ntfHeader.SetNotifyTokenValue(0);
+        ntfHeader.SetNotifyData(0);
+        p->AddHeader(ntfHeader);
+        NS_LOG_INFO("[NOTIFY] TP " << m_tpn << " send notify packet task="
+                    << wqeSegment->GetTaskId() << " taSsn=" << wqeSegment->GetTaSsn()
+                    << " tpMsn=" << wqeSegment->GetTpMsn());
+    } else {
+        UbMAExtTah maHeader;
+        maHeader.SetLength(payload_size);
+        p->AddHeader(maHeader);
+    }
     // add TaHeader
     UbTransactionHeader TaHeader;
     TaHeader.SetTaOpcode(wqeSegment->GetType());
     TaHeader.SetIniTaSsn(wqeSegment->GetTaSsn());
     TaHeader.SetOrder(wqeSegment->GetOrderType());
-    TaHeader.SetIniRcType(0x01);
-    TaHeader.SetIniRcId(0xFFFFF);
+    TaHeader.SetIniRcType(wqeSegment->GetIniRcType());
+    TaHeader.SetIniRcId(wqeSegment->GetIniRcId());
     p->AddHeader(TaHeader);
     // add TpHeader
     UbTransportHeader TpHeader;
@@ -465,6 +482,7 @@ void UbTransportChannel::RecvDataPacket(Ptr<Packet> p)
     UdpHeader udpHeader;
     Ipv4Header ipv4Header;
     UbMAExtTah MAExtTaHeader;
+    UbNtfExtTah NtfExtTaHeader;
     Ptr<Packet> ackp = Create<Packet>(0); // ack不需要payloadsize
     p->RemoveHeader(pktHeader);
     p->RemoveHeader(NetworkHeader);
@@ -472,8 +490,18 @@ void UbTransportChannel::RecvDataPacket(Ptr<Packet> p)
     p->RemoveHeader(udpHeader);
     p->RemoveHeader(TpHeader);
     p->RemoveHeader(TaHeader); // 处理接收包信息
-    p->RemoveHeader(MAExtTaHeader);
+    uint8_t taOpcode = TaHeader.GetTaOpcode();
     uint64_t psn = TpHeader.GetPsn();
+    bool isNotifyOpcode = (taOpcode == static_cast<uint8_t>(TaOpcode::TA_OPCODE_WRITE_NOTIFY));
+    uint32_t segmentPayloadLength = 0;
+    if (isNotifyOpcode) {
+        p->RemoveHeader(NtfExtTaHeader);
+        segmentPayloadLength = UB_NOTIFY_DATA_BYTE;
+        NS_LOG_INFO("[NOTIFY] TP " << m_tpn << " recv notify packet psn=" << psn);
+    } else {
+        p->RemoveHeader(MAExtTaHeader);
+        segmentPayloadLength = MAExtTaHeader.GetLength();
+    }
     NS_LOG_DEBUG("[Transport channel] Recv packet."
                   << " PacketUid: "  << p->GetUid()
                   << " Tpn: " << m_tpn
@@ -511,6 +539,40 @@ void UbTransportChannel::RecvDataPacket(Ptr<Packet> p)
         // 尾包被接收
         LastPacketReceivesNotify(m_nodeId, TpHeader.GetSrcTpn(), TpHeader.GetDestTpn(), TpHeader.GetTpMsn(),
             TpHeader.GetPsn(), m_dport);
+    }
+    bool isLastPacket = TpHeader.GetLastPacket();
+    uint32_t iniTaSsn = TaHeader.GetIniTaSsn();
+    uint32_t iniRcId = TaHeader.GetIniRcId();
+    uint8_t iniRcType = TaHeader.GetIniRcType();
+    bool needAggregate = (taOpcode == static_cast<uint8_t>(TaOpcode::TA_OPCODE_READ)
+        || taOpcode == static_cast<uint8_t>(TaOpcode::TA_OPCODE_READ_RESPONSE));
+    uint64_t aggKey = 0;
+    if (needAggregate) {
+        aggKey = ComposeSegmentKey(iniRcId, iniTaSsn);
+        m_pendingSegmentBytes[aggKey] += MAExtTaHeader.GetLength();
+    }
+    if (isLastPacket) {
+        Ptr<UbTransaction> transaction = GetTransaction();
+        if (transaction) {
+            uint32_t aggregatedLength = segmentPayloadLength;
+            if (needAggregate) {
+                auto it = m_pendingSegmentBytes.find(aggKey);
+                if (it != m_pendingSegmentBytes.end()) {
+                    aggregatedLength = static_cast<uint32_t>(it->second);
+                    m_pendingSegmentBytes.erase(it);
+                }
+            }
+            transaction->OnRemoteDataPacket(m_tpn,
+                                            utils::IpToNodeId(ipv4Header.GetSource()),
+                                            static_cast<TaOpcode>(taOpcode),
+                                            iniTaSsn,
+                                            flowTag.GetFlowId(),
+                                            flowTag.GetFlowSize(),
+                                            aggregatedLength,
+                                            TaHeader.GetOrder(),
+                                            iniRcType,
+                                            iniRcId);
+        }
     }
     if (IsRepeatPacket(psn)) {
         TpHeader.SetTPOpcode(TpOpcode::TP_OPCODE_ACK_WITHOUT_CETPH); // 包类型变为ack
@@ -556,7 +618,7 @@ void UbTransportChannel::RecvDataPacket(Ptr<Packet> p)
             return;
         }
         // 记录包号和size
-        m_congestionCtrl->RecverRecordPacketData(psn, MAExtTaHeader.GetLength(), NetworkHeader);
+        m_congestionCtrl->RecverRecordPacketData(psn, segmentPayloadLength, NetworkHeader);
         if (psn > m_psnRecvNxt) {
             NS_LOG_DEBUG("Out-of-Order Packet,tpn:{" << m_tpn << "} psn:{" << psn
                         << "} expectedPsn:{" << m_psnRecvNxt << "}");

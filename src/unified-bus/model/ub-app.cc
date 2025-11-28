@@ -94,20 +94,42 @@ void UbApp::SendTraffic(TrafficRecord record)
         std::vector<uint32_t> threadIds = {0, 1};
         ldstInstance->HandleLdstTask(record.sourceNode, record.destNode, record.dataSize,
                           record.taskId, type, threadIds, 0);
-    } else if (record.opType == "URMA_WRITE" || record.opType == "URMA_READ") {
-        bool isRead = (record.opType == "URMA_READ");
-        m_userTasks.insert(record.taskId);
-        if (isRead) {
-            m_readAwaitingResponse.insert(record.taskId);
+    } else if (record.opType == "URMA_WRITE"
+               || record.opType == "URMA_WRITE_NOTIFY"
+               || record.opType == "URMA_READ") {
+        // URMA发送
+        auto opcodeIt = TaOpcodeMap.find(record.opType);
+        if (opcodeIt == TaOpcodeMap.end()) {
+            NS_LOG_ERROR("Unsupported URMA opcode: " << record.opType);
+            return;
         }
-        TaOpcode opcode = isRead ? TaOpcode::TA_OPCODE_READ : TaOpcode::TA_OPCODE_WRITE;
-        StartMessageTask(record.sourceNode,
-                         record.destNode,
-                         record.dataSize,
-                         record.taskId,
-                         static_cast<uint8_t>(record.priority),
-                         opcode,
-                         false);
+        TaOpcode opcode = opcodeIt->second;
+        Ptr<UbFunction> ubFunc = GetNode()->GetObject<UbController>()->GetUbFunction();
+        Ptr<UbTransaction> ubTa = GetNode()->GetObject<UbController>()->GetUbTransaction();
+        bool jettyExist = ubFunc->IsJettyExists(m_jettyNum);
+        if (jettyExist) {
+            NS_LOG_ERROR("Jetty already exists");
+            return;
+        }
+        ubFunc->CreateJetty(record.sourceNode, record.destNode, m_jettyNum);
+        vector<uint32_t> m_tpns = m_tpnConn.GetTpns(
+            m_getTpnRule, m_useShortestPath, record.sourceNode,
+            record.destNode, UINT32_MAX, UINT32_MAX, record.priority);
+        NS_ASSERT_MSG(m_tpns.empty() == false, "Tpns Not Exist");
+        bool bindRst = ubTa->JettyBindTp(record.sourceNode, record.destNode,
+                                        m_jettyNum, m_multiPathEnable, m_tpns);
+        if (bindRst) {
+            Ptr<UbJetty> curr_jetty = ubFunc->GetJetty(m_jettyNum);
+            SetFinishCallback(MakeCallback(&UbApp::OnTaskCompleted, this), curr_jetty);
+            NS_LOG_INFO("WQE Starts, jettyNum: " << m_jettyNum << " taskId: " << record.taskId);
+            WqeTaskStartsNotify(GetNode()->GetId(), m_jettyNum, record.taskId);
+            NS_LOG_INFO("[APPLICATION INFO] taskId: " << record.taskId << ",start time:" <<
+                Simulator::Now().GetNanoSeconds() << "ns");
+            Ptr<UbWqe> wqe = ubFunc->CreateWqe(record.sourceNode, record.destNode, record.dataSize,
+                                               record.taskId, opcode);
+            ubFunc->PushWqeToJetty(wqe, m_jettyNum);
+        }
+        m_jettyNum++; // m_jettyNum 在client里是唯一的，不重复的
     } else {
             NS_ASSERT_MSG(0, "TaOpcode Not Exist");
     }

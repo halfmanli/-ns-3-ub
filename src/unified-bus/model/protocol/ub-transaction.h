@@ -61,6 +61,17 @@ namespace ns3 {
 
         void TpInit(Ptr<UbTransportChannel> tp);
 
+        void OnRemoteDataPacket(uint32_t tpn,
+                                uint32_t remoteNodeId,
+                                TaOpcode opcode,
+                                uint32_t iniTaSsn,
+                                uint32_t flowId,
+                                uint32_t flowSize,
+                                uint32_t payloadLen,
+                                uint8_t order,
+                                uint8_t iniRcType,
+                                uint32_t iniRcId);
+
         // 判断wqe是否能发送
         bool IsOrderedByInitiator(uint32_t jettyNum, Ptr<UbWqe> wqe);
         // TODO: support ROT
@@ -112,6 +123,34 @@ namespace ns3 {
         std::map<uint32_t, TransactionServiceMode> m_serviceMode;
         // 每个jetty存储wqe的id顺序
         std::map<uint32_t, std::vector<uint32_t>> m_jettyOrderedWqe;
+        struct ReadWqeState {
+            Ptr<UbWqe> wqe;
+            uint32_t jettyNum;
+            uint32_t segmentsTotal;
+            uint32_t segmentsCompleted;
+            uint64_t bytesExpected;
+            uint64_t bytesReceived;
+        };
+        std::unordered_map<uint32_t, ReadWqeState> m_readWqeStates;
+        std::unordered_map<uint64_t, uint32_t> m_readSsnToWqe;
+
+        uint64_t ComposeReadKey(uint32_t jettyNum, uint32_t ssn) const
+        {
+            return (static_cast<uint64_t>(jettyNum) << 32) | static_cast<uint64_t>(ssn);
+        }
+
+        void RegisterReadWqe(uint32_t jettyNum, Ptr<UbWqe> wqe);
+        void HandleIncomingReadRequest(uint32_t tpn,
+                                       uint32_t remoteNodeId,
+                                       uint32_t iniTaSsn,
+                                       uint32_t flowId,
+                                       uint32_t payloadLen,
+                                       uint8_t order,
+                                       uint8_t iniRcType,
+                                       uint32_t iniRcId);
+        void HandleIncomingReadResponse(uint32_t iniRcId,
+                                        uint32_t iniTaSsn,
+                                        uint32_t payloadLen);
     };
 
 } // namespace ns3

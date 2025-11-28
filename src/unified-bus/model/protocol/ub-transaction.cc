@@ -45,6 +45,39 @@ void UbTransaction::TpInit(Ptr<UbTransportChannel> tp)
     m_tpSchedulingStatus[tp->GetTpn()] = false;
 }
 
+void UbTransaction::OnRemoteDataPacket(uint32_t tpn,
+                                       uint32_t remoteNodeId,
+                                       TaOpcode opcode,
+                                       uint32_t iniTaSsn,
+                                       uint32_t flowId,
+                                       uint32_t flowSize,
+                                       uint32_t payloadLen,
+                                       uint8_t order,
+                                       uint8_t iniRcType,
+                                       uint32_t iniRcId)
+{
+    switch (opcode) {
+        case TaOpcode::TA_OPCODE_READ:
+            NS_LOG_INFO("Target received READ request tpn=" << tpn
+                        << " fromNode=" << remoteNodeId
+                        << " iniTaSsn=" << iniTaSsn
+                        << " iniRcId=" << iniRcId
+                        << " payloadLen=" << payloadLen);
+            HandleIncomingReadRequest(tpn, remoteNodeId, iniTaSsn, flowId, payloadLen, order, iniRcType, iniRcId);
+            break;
+        case TaOpcode::TA_OPCODE_READ_RESPONSE:
+            NS_LOG_INFO("Initiator received READ response tpn=" << tpn
+                        << " fromNode=" << remoteNodeId
+                        << " iniTaSsn=" << iniTaSsn
+                        << " iniRcId=" << iniRcId
+                        << " payloadLen=" << payloadLen);
+            HandleIncomingReadResponse(iniRcId, iniTaSsn, payloadLen);
+            break;
+        default:
+            break;
+    }
+}
+
 
 Ptr<UbFunction> UbTransaction::GetFunction()
 {
@@ -178,15 +211,17 @@ void UbTransaction::ScheduleWqeSegment(Ptr<UbTransportChannel> tp)
     m_tpSchedulingStatus[tpn] = true;
     // 找到tp相关的Jetty
     auto tpRelatedJetties = GetTpRelatedJettyVec(tpn);
-    std::map<uint32_t, std::vector<Ptr<UbWqeSegment>>> remoteRequestSegMap;
+    std::map<uint32_t, std::vector<Ptr<UbWqeSegment>>>* remoteRequestSegMap = nullptr;
     // 找到tp相关的remoteRequest
-    if (m_tpRelatedRemoteRequests.find(tpn) != m_tpRelatedRemoteRequests.end()) {
-        remoteRequestSegMap = m_tpRelatedRemoteRequests[tpn];
+    auto remoteIt = m_tpRelatedRemoteRequests.find(tpn);
+    if (remoteIt != m_tpRelatedRemoteRequests.end()) {
+        remoteRequestSegMap = &remoteIt->second;
     }
 
     // 记录开始轮询的位置， 避免无限循环
     uint32_t jettyCount = tpRelatedJetties.size();
-    uint32_t rrCount = jettyCount + remoteRequestSegMap.size();
+    uint32_t remoteCount = remoteRequestSegMap ? remoteRequestSegMap->size() : 0;
+    uint32_t rrCount = jettyCount + remoteCount;
 
     // 该TP无对应jetty，不进行调度，状态重置
     if (rrCount == 0) {
@@ -229,23 +264,28 @@ void UbTransaction::ScheduleWqeSegment(Ptr<UbTransportChannel> tp)
                 continue;
             }
         } else { // 轮询remoteRequest
-            uint32_t remoteIndex = rrIndex - jettyCount;
-            auto it = remoteRequestSegMap.begin();
+            if (remoteRequestSegMap == nullptr) {
+                continue;
+            }
+            uint32_t remoteSize = remoteRequestSegMap->size();
+            if (remoteSize == 0) {
+                continue;
+            }
+            uint32_t remoteIndex = (rrIndex - jettyCount) % remoteSize;
+            auto it = remoteRequestSegMap->begin();
             std::advance(it, remoteIndex);
-            if (it->second.size() == 0) {
+            while (it != remoteRequestSegMap->end() && it->second.empty()) {
+                it = remoteRequestSegMap->erase(it);
+            }
+            if (it == remoteRequestSegMap->end()) {
                 continue;
             }
-
-            for (auto vecIt = it->second.begin(); vecIt != it->second.end();) {
-                if (*vecIt == nullptr) {
-                    vecIt = it->second.erase(vecIt);
-                } else {
-                    wqeSegment = *vecIt;
-                    break;
+            if (!it->second.empty()) {
+                wqeSegment = it->second.front();
+                it->second.erase(it->second.begin());
+                if (it->second.empty()) {
+                    remoteRequestSegMap->erase(it);
                 }
-            }
-            if (wqeSegment == nullptr) {
-                continue;
             }
         }
         if (wqeSegment != nullptr) {
@@ -270,8 +310,9 @@ void UbTransaction::OnScheduleWqeSegmentFinish(Ptr<UbWqeSegment> segment)
     tp->UpDatePsnCnt(segment->GetPsnSize());
     tp->UpDateMsnCnt(1);
     tp->PushWqeSegment(segment);
-    NS_LOG_INFO("WQE Segment Sends, taskId:" << segment->GetTaskId()
-        << "TASSN: "<< segment->GetTaSsn());
+    NS_LOG_INFO((segment->IsRemoteSegment() ? "[READ_RESP]" : "[REQ]") << " WQE Segment Sends, taskId:"
+        << segment->GetTaskId() << " TASSN:" << segment->GetTaSsn()
+        << " opcode:" << static_cast<uint32_t>(segment->GetType()));
     tp->WqeSegmentTriggerPortTransmit(segment);
     // TP调度状态重置
     m_tpSchedulingStatus[segment->GetTpn()] = false;
@@ -280,7 +321,16 @@ void UbTransaction::OnScheduleWqeSegmentFinish(Ptr<UbWqeSegment> segment)
 
 bool UbTransaction::ProcessWqeSegmentComplete(Ptr<UbWqeSegment> wqeSegment)
 {
+    if (wqeSegment == nullptr) {
+        return false;
+    }
+    if (wqeSegment->IsRemoteSegment()) {
+        return true;
+    }
     Ptr<UbJetty> jetty = GetJetty(wqeSegment->GetJettyNum());
+    if (!jetty) {
+        return false;
+    }
     return jetty->ProcessWqeSegmentComplete(wqeSegment->GetTaSsn());
 }
 
@@ -368,6 +418,12 @@ void UbTransaction::AddWqe(uint32_t jettyNum, Ptr<UbWqe> wqe)
         SetTransactionServiceMode(jettyNum, TransactionServiceMode::ROI);
         AddWqe(jettyNum, wqe);
     }
+    if (wqe && wqe->GetType() == TaOpcode::TA_OPCODE_READ) {
+        NS_LOG_INFO("Initiator enqueue READ WQE jetty=" << jettyNum
+                    << " wqeId=" << wqe->GetWqeId()
+                    << " size=" << wqe->GetSize());
+        RegisterReadWqe(jettyNum, wqe);
+    }
 }
 
 void UbTransaction::WqeFinish(uint32_t jettyNum, Ptr<UbWqe> wqe)
@@ -379,6 +435,124 @@ void UbTransaction::WqeFinish(uint32_t jettyNum, Ptr<UbWqe> wqe)
     auto it = std::find(m_jettyOrderedWqe[jettyNum].begin(), m_jettyOrderedWqe[jettyNum].end(), wqe->GetWqeId());
     if (it != m_jettyOrderedWqe[jettyNum].end()) {
         m_jettyOrderedWqe[jettyNum].erase(it);
+    }
+    if (wqe && wqe->GetType() == TaOpcode::TA_OPCODE_READ) {
+        m_readWqeStates.erase(wqe->GetWqeId());
+    }
+}
+
+void UbTransaction::RegisterReadWqe(uint32_t jettyNum, Ptr<UbWqe> wqe)
+{
+    if (!wqe) {
+        return;
+    }
+    ReadWqeState state;
+    state.wqe = wqe;
+    state.jettyNum = jettyNum;
+    state.segmentsTotal = wqe->GetTaSsnSize();
+    state.segmentsCompleted = 0;
+    state.bytesExpected = wqe->GetSize();
+    state.bytesReceived = 0;
+    m_readWqeStates[wqe->GetWqeId()] = state;
+    NS_LOG_INFO("Initiator register READ state jetty=" << jettyNum << " wqeId=" << wqe->GetWqeId()
+                << " segments=" << state.segmentsTotal
+                << " bytes=" << state.bytesExpected);
+
+    uint64_t remaining = wqe->GetSize();
+    uint32_t baseSsn = wqe->GetTaSsnStart();
+    for (uint32_t idx = 0; idx < wqe->GetTaSsnSize(); ++idx) {
+        uint32_t ssn = baseSsn + idx;
+        uint32_t chunk = static_cast<uint32_t>(std::min<uint64_t>(remaining, UB_WQE_TA_SEGMENT_BYTE));
+        uint64_t key = ComposeReadKey(jettyNum, ssn);
+        m_readSsnToWqe[key] = wqe->GetWqeId();
+        if (remaining > chunk) {
+            remaining -= chunk;
+        } else {
+            remaining = 0;
+        }
+    }
+}
+
+void UbTransaction::HandleIncomingReadRequest(uint32_t tpn,
+                                              uint32_t remoteNodeId,
+                                              uint32_t iniTaSsn,
+                                              uint32_t flowId,
+                                              uint32_t payloadLen,
+                                              uint8_t order,
+                                              uint8_t iniRcType,
+                                              uint32_t iniRcId)
+{
+    (void)remoteNodeId;
+    auto tpIt = m_tpnMap.find(tpn);
+    if (tpIt == m_tpnMap.end() || payloadLen == 0) {
+        return;
+    }
+    NS_LOG_INFO("Target assembling READ response tpn=" << tpn
+                << " iniRcId=" << iniRcId
+                << " iniTaSsn=" << iniTaSsn
+                << " payloadLen=" << payloadLen
+                << " order=" << static_cast<uint32_t>(order));
+    Ptr<UbTransportChannel> tp = tpIt->second;
+    Ptr<UbWqeSegment> segment = CreateObject<UbWqeSegment>();
+    segment->SetSrc(tp->GetSrc());
+    segment->SetDest(tp->GetDest());
+    segment->SetSport(tp->GetSport());
+    segment->SetDport(tp->GetDport());
+    segment->SetType(TaOpcode::TA_OPCODE_READ_RESPONSE);
+    segment->SetSize(payloadLen);
+    segment->SetPriority(static_cast<UbPriority>(tp->GetPriority()));
+    segment->SetTaskId(flowId);
+    segment->SetWqeSize(payloadLen);
+    segment->SetOrderType(static_cast<OrderType>(order));
+    segment->SetSip(tp->GetSip());
+    segment->SetDip(tp->GetDip());
+    segment->SetJettyNum(iniRcId);
+    segment->SetTaMsn(0);
+    segment->SetTaSsn(static_cast<uint16_t>(iniTaSsn));
+    segment->SetIniRcType(iniRcType);
+    segment->SetIniRcId(iniRcId);
+    segment->SetTvEnabled(false);
+    segment->SetRemoteSegment(true);
+    segment->SetTpn(tpn);
+
+    m_tpRelatedRemoteRequests[tpn][iniRcId].push_back(segment);
+    tp->ApplyNextWqeSegment();
+}
+
+void UbTransaction::HandleIncomingReadResponse(uint32_t iniRcId,
+                                               uint32_t iniTaSsn,
+                                               uint32_t payloadLen)
+{
+    NS_LOG_INFO("Initiator merging READ response iniRcId=" << iniRcId
+                << " iniTaSsn=" << iniTaSsn
+                << " payloadLen=" << payloadLen);
+    uint64_t key = ComposeReadKey(iniRcId, iniTaSsn);
+    auto wqeIt = m_readSsnToWqe.find(key);
+    if (wqeIt == m_readSsnToWqe.end()) {
+        return;
+    }
+    uint32_t wqeId = wqeIt->second;
+    auto stateIt = m_readWqeStates.find(wqeId);
+    if (stateIt == m_readWqeStates.end()) {
+    m_readSsnToWqe.erase(wqeIt);
+        return;
+    }
+    auto& state = stateIt->second;
+    state.bytesReceived += payloadLen;
+    state.segmentsCompleted++;
+    m_readSsnToWqe.erase(wqeIt);
+    if ((state.segmentsCompleted >= state.segmentsTotal)
+        || (state.bytesReceived >= state.bytesExpected)) {
+        Ptr<UbWqe> wqe = state.wqe;
+        uint32_t jettyNum = state.jettyNum;
+        m_readWqeStates.erase(stateIt);
+        if (wqe) {
+            wqe->MarkResponseDone();
+        }
+        auto jetty = GetJetty(jettyNum);
+        if (jetty) {
+            jetty->OnReadResponseCompleted(wqeId);
+        }
     }
 }
 
