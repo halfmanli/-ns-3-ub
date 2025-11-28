@@ -1984,6 +1984,110 @@ bool UbMAExtTah::IsValidTokenId() const
 
 /*
  ***************************************************
+ * UbNtfExtTah implementation
+ ***************************************************
+ */
+
+UbNtfExtTah::UbNtfExtTah()
+{
+    NS_LOG_FUNCTION(this);
+}
+
+UbNtfExtTah::~UbNtfExtTah()
+{
+    NS_LOG_FUNCTION(this);
+}
+
+TypeId UbNtfExtTah::GetTypeId(void)
+{
+    static TypeId tid = TypeId("ns3::UbNtfExtTah")
+                            .SetParent<Header>()
+                            .SetGroupName("UnifiedBus")
+                            .AddConstructor<UbNtfExtTah>();
+    return tid;
+}
+
+TypeId UbNtfExtTah::GetInstanceTypeId(void) const
+{
+    return GetTypeId();
+}
+
+void UbNtfExtTah::Print(std::ostream& os) const
+{
+    os << "UbNtfExtTah: Address=0x" << std::hex << m_address
+       << " TokenId=" << std::dec << (m_tokenId & 0xFFFFF)
+       << " TokenValue=0x" << std::hex << m_tokenValue
+       << " Data=0x" << m_notifyData;
+}
+
+uint32_t UbNtfExtTah::GetSerializedSize(void) const
+{
+    return totalHeaderSize;
+}
+
+void UbNtfExtTah::Serialize(Buffer::Iterator start) const
+{
+    NS_LOG_FUNCTION(this << &start);
+    Buffer::Iterator i = start;
+    i.WriteHtonU64(m_address);
+    i.WriteHtonU32(m_tokenId & 0xFFFFF);
+    i.WriteHtonU32(m_tokenValue);
+    i.WriteHtonU64(m_notifyData);
+}
+
+uint32_t UbNtfExtTah::Deserialize(Buffer::Iterator start)
+{
+    NS_LOG_FUNCTION(this << &start);
+    Buffer::Iterator i = start;
+    m_address = i.ReadNtohU64();
+    m_tokenId = i.ReadNtohU32() & 0xFFFFF;
+    m_tokenValue = i.ReadNtohU32();
+    m_notifyData = i.ReadNtohU64();
+    return GetSerializedSize();
+}
+
+void UbNtfExtTah::SetAddress(uint64_t address)
+{
+    m_address = address;
+}
+
+void UbNtfExtTah::SetNotifyTokenId(uint32_t tokenId)
+{
+    m_tokenId = tokenId & 0xFFFFF;
+}
+
+void UbNtfExtTah::SetNotifyTokenValue(uint32_t tokenValue)
+{
+    m_tokenValue = tokenValue;
+}
+
+void UbNtfExtTah::SetNotifyData(uint64_t data)
+{
+    m_notifyData = data;
+}
+
+uint64_t UbNtfExtTah::GetAddress() const
+{
+    return m_address;
+}
+
+uint32_t UbNtfExtTah::GetNotifyTokenId() const
+{
+    return m_tokenId & 0xFFFFF;
+}
+
+uint32_t UbNtfExtTah::GetNotifyTokenValue() const
+{
+    return m_tokenValue;
+}
+
+uint64_t UbNtfExtTah::GetNotifyData() const
+{
+    return m_notifyData;
+}
+
+/*
+ ***************************************************
  * UbCompactMAExtTah implementation
  ***************************************************
  */

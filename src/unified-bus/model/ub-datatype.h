@@ -31,6 +31,7 @@ const uint32_t UB_JETTY_TASSN_OOO_THRESHOLD = 2048; // Jetty分段乱序阈值�
 
 // WQE相关常量
 const uint32_t UB_WQE_TA_SEGMENT_BYTE = 64 * 1024;  // TA层分段大小 (64KB)
+const uint32_t UB_NOTIFY_DATA_BYTE = 8;             // Notify payload 固定 8B
 const uint32_t UB_MTU_BYTE = 4 * 1024;              // 最大传输单元（TP层）
 
 // Credit相关常量
@@ -296,6 +297,7 @@ public:
         m_priority = priority;
     }
 
+
     // ========== 动态信息 ==========
     uint64_t GetBytesLeft() const
     {
@@ -403,6 +405,7 @@ public:
           m_taSsnSize(0),
           m_bytesLeft(0)
     {
+        RefreshDataSegmentCount();
     }
 
     UbWqe(uint32_t src,
@@ -426,6 +429,7 @@ public:
           m_taSsnSize((m_size + UB_WQE_TA_SEGMENT_BYTE - 1) / UB_WQE_TA_SEGMENT_BYTE),
           m_bytesLeft(size)
     {
+        RefreshDataSegmentCount();
     }
 
     ~UbWqe() = default;
@@ -508,6 +512,7 @@ public:
         m_bytesLeft = size;
         // 计算TA层分段数
         m_taSsnSize = (m_size + UB_WQE_TA_SEGMENT_BYTE - 1) / UB_WQE_TA_SEGMENT_BYTE;
+        RefreshDataSegmentCount();
     }
 
     void SetPriority(UbPriority priority)
@@ -576,26 +581,69 @@ public:
         m_taSsnSize = size;
     }
 
-    void SetForcedTaSsn(uint32_t ssn)
+    // ========== Notify 支持 ==========
+    void EnableWriteNotify()
     {
-        m_hasForcedTaSsn = true;
-        m_forcedTaSsnUsed = false;
-        m_forcedTaSsn = ssn;
+        m_hasWriteNotify = true;
+        m_notifyReady = (m_dataSegmentCount == 0);
+        m_notifySent = false;
+        m_notifyAcked = false;
     }
-
-    bool HasForcedTaSsn() const
+    bool HasWriteNotify() const
     {
-        return m_hasForcedTaSsn;
+        return m_hasWriteNotify;
     }
-
-    bool ConsumeForcedTaSsn(uint32_t& ssn)
+    bool HasPendingNotifySegment() const
     {
-        if (!m_hasForcedTaSsn || m_forcedTaSsnUsed) {
+        return m_hasWriteNotify && !m_notifySent;
+    }
+    bool TryMarkNotifyReady(uint32_t ackCursor)
+    {
+        if (!m_hasWriteNotify || m_notifyReady || m_notifySent) {
             return false;
         }
-        ssn = m_forcedTaSsn;
-        m_forcedTaSsnUsed = true;
-        return true;
+        if (m_dataSegmentCount == 0) {
+            m_notifyReady = true;
+            return true;
+        }
+        uint64_t dataEnd = m_taSsnStart + m_dataSegmentCount - 1;
+        if (static_cast<uint64_t>(ackCursor) > dataEnd) {
+            m_notifyReady = true;
+            return true;
+        }
+        return false;
+    }
+    bool CanSendNotifySegment() const
+    {
+        return m_hasWriteNotify && m_notifyReady && !m_notifySent;
+    }
+    void MarkNotifySegmentSent()
+    {
+        if (m_hasWriteNotify) {
+            m_notifySent = true;
+            m_notifyReady = false;
+        }
+    }
+    void MarkNotifyAcked()
+    {
+        if (m_hasWriteNotify) {
+            m_notifyAcked = true;
+        }
+    }
+    bool IsNotifyAcked() const
+    {
+        return !m_hasWriteNotify || m_notifyAcked;
+    }
+    uint32_t GetDataSegmentCount() const
+    {
+        return m_dataSegmentCount;
+    }
+    void SetDataSegmentCount(uint32_t count)
+    {
+        m_dataSegmentCount = count;
+        if (m_hasWriteNotify && m_dataSegmentCount == 0) {
+            m_notifyReady = true;
+        }
     }
 
     // ========== 动态信息 ==========
@@ -612,8 +660,10 @@ public:
     // 判断WQE是否已经发送完成（即剩余字节为0）
     bool IsSentCompleted() const
     {
-        // 已发送完成：所有数据都已发送，剩余字节为0
-        return m_bytesLeft == 0;
+        if (m_bytesLeft != 0) {
+            return false;
+        }
+        return IsNotifyAcked();
     }
 
     /**
@@ -622,6 +672,11 @@ public:
     void Reset()
     {
         m_bytesLeft = m_size;
+        if (m_hasWriteNotify) {
+            m_notifyReady = false;
+            m_notifySent = false;
+            m_notifyAcked = false;
+        }
     }
 
     /**
@@ -677,6 +732,29 @@ public:
 
     void SetOrderType(OrderType type) { m_order = type; }
     OrderType GetOrderType() { return m_order; }
+
+    void SetNeedsResponse(bool needsResponse)
+    {
+        m_waitingResponse = needsResponse;
+        if (!needsResponse) {
+            m_responseDone = true;
+        }
+    }
+
+    bool NeedsResponse() const
+    {
+        return m_waitingResponse;
+    }
+
+    void MarkResponseDone()
+    {
+        m_responseDone = true;
+    }
+
+    bool IsResponseDone() const
+    {
+        return m_responseDone;
+    }
 private:
     // ========== 全局信息 ==========
     uint32_t m_wqeId;   // WQE标识符（Node范围内唯一）。仅用于数据收集。
@@ -700,13 +778,25 @@ private:
     uint32_t m_taSsnStart; // TA层起始分段序号 (Segment Sequence Number)
     uint32_t m_taSsnSize;  // TA层分段数量
     OrderType m_order = OrderType::ORDER_NO;
+    bool m_waitingResponse = false;
+    bool m_responseDone = false;
 
     // ========== TA层动态信息 (追踪WQE segment的完成) ==========
     uint32_t m_bytesLeft = 0; // 剩余的字节数
+    bool m_hasWriteNotify = false;
+    bool m_notifyReady = false;
+    bool m_notifySent = false;
+    bool m_notifyAcked = false;
+    uint32_t m_dataSegmentCount = 0;
 
-    bool m_hasForcedTaSsn = false;
-    bool m_forcedTaSsnUsed = false;
-    uint32_t m_forcedTaSsn = 0;
+    void RefreshDataSegmentCount()
+    {
+        if (m_size == 0) {
+            m_dataSegmentCount = 0;
+        } else {
+            m_dataSegmentCount = (m_size + UB_WQE_TA_SEGMENT_BYTE - 1) / UB_WQE_TA_SEGMENT_BYTE;
+        }
+    }
 };
 
 /**
@@ -1014,6 +1104,46 @@ public:
     void SetTpn(uint32_t tpn) { m_tpn = tpn; }
 
     uint32_t GetTpn() { return m_tpn; }
+
+    void SetIniRcType(uint8_t type)
+    {
+        m_iniRcType = type;
+    }
+
+    uint8_t GetIniRcType() const
+    {
+        return m_iniRcType;
+    }
+
+    void SetIniRcId(uint32_t id)
+    {
+        m_iniRcId = id;
+    }
+
+    uint32_t GetIniRcId() const
+    {
+        return m_iniRcId;
+    }
+
+    void SetTvEnabled(bool enabled)
+    {
+        m_tvEnabled = enabled;
+    }
+
+    bool IsTvEnabled() const
+    {
+        return m_tvEnabled;
+    }
+
+    void SetRemoteSegment(bool remote)
+    {
+        m_remoteSegment = remote;
+    }
+
+    bool IsRemoteSegment() const
+    {
+        return m_remoteSegment;
+    }
 private:
     // ========== 任务描述信息 ==========
     uint32_t m_src{0};                              // 源节点标识符
@@ -1044,6 +1174,10 @@ private:
 
     // ========== TP层动态信息 (发送时实时更新) ==========
     uint32_t m_bytesLeft{0}; // 剩余字节数
+    uint8_t m_iniRcType{static_cast<uint8_t>(IniRcType::REQUESTER_CONTEXT)};
+    uint32_t m_iniRcId{0};
+    bool m_tvEnabled{false};
+    bool m_remoteSegment{false};
 };
 
 /**
@@ -1053,17 +1187,18 @@ private:
  * 用于标识传输组，管理多个相关的TP通道。
  */
 struct TpgTag {
+    struct Fields {
+        uint64_t src : 18;
+        uint64_t dest : 18;
+        uint64_t priority : 4;
+        uint64_t type : 2;
+        uint64_t id : 4;
+        uint64_t reserved : 18;
+    };
+
     union {
         uint64_t value;
-
-        struct {
-            uint64_t src : 18;
-            uint64_t dest : 18;
-            uint64_t priority : 4;
-            uint64_t type : 2;
-            uint64_t id : 4;
-            uint64_t reserved : 18;
-        } fields;
+        Fields fields;
     };
 
     // 构造函数

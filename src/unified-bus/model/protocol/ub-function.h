@@ -59,7 +59,7 @@ namespace ns3 {
                              uint32_t dest,
                              uint32_t size,
                              uint32_t wqeId,
-                             TaOpcode opcode = TaOpcode::TA_OPCODE_WRITE);
+                             TaOpcode opcode);
 
         /**
          * @brief Assemble wqe and push back in Jetty
@@ -91,6 +91,7 @@ namespace ns3 {
         void RightShiftBitset(uint32_t shiftCount);
 
         Ptr<UbWqeSegment> GenWqeSegment(Ptr<UbWqe> wqe, uint32_t segment_size);
+        Ptr<UbWqeSegment> GenNotifySegment(Ptr<UbWqe> wqe);
 
         void Init();
 
@@ -170,6 +171,8 @@ namespace ns3 {
         void SetNodeId(uint32_t nodeId) {m_nodeId = nodeId; }
 
         uint32_t GetNodeId() { return m_nodeId; }
+
+        void OnReadResponseCompleted(uint32_t wqeId);
 
     private:
         Ptr<UbTransaction> GetTransaction();

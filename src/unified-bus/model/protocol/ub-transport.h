@@ -3,11 +3,11 @@
 #define UB_TRANSPORT_H
 
 #include <queue>
+#include <unordered_map>
 #include "ns3/object.h"
 #include "ns3/packet.h"
 #include "ns3/ipv4-address.h"
 #include "ns3/callback.h"
-#include "ub-header.h"
 #include "ns3/timer.h"
 #include "ns3/ub-congestion-control.h"
 #include "ns3/ub-queue-manager.h"
@@ -232,6 +232,10 @@ public:
     void PushWqeSegment(Ptr<UbWqeSegment> segment) { m_wqeSegmentVector.push_back(segment); }
 
     uint32_t GetWqeSegmentVecSize() { return m_wqeSegmentVector.size(); }
+    uint64_t ComposeSegmentKey(uint32_t iniRcId, uint32_t iniTaSsn) const
+    {
+        return (static_cast<uint64_t>(iniRcId) << 32) | static_cast<uint64_t>(iniTaSsn);
+    }
 private:
     void DoDispose() override;
 
@@ -317,6 +321,7 @@ private:
     IngressQueueType m_iqType = IngressQueueType::TPCHANNEL;
 
     bool m_pktTraceEnabled = false;
+    std::unordered_map<uint64_t, uint64_t> m_pendingSegmentBytes;
 };
 
 /**
