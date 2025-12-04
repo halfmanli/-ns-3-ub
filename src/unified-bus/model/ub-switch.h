@@ -121,6 +121,8 @@ private:
     // LDST Headers
     UbCna16NetworkHeader m_memHeader;
     UbDummyTransactionHeader m_dummyTaHeader;
+
+    bool m_enableDwrr {false};
 };
 
 } // namespace ns3
