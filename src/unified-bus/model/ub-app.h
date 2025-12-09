@@ -67,10 +67,10 @@ private:
     void WqeTaskStartsNotify(uint32_t nodeId, uint32_t jettyNum, uint32_t taskId);
     void WqeTaskCompletesNotify(uint32_t nodeId, uint32_t jettyNum, uint32_t taskId);
 
-    void CreateTPS(uint32_t src, uint32_t dst, uint32_t priority, std::vector<uint32_t> &tpns);
+    void CreateTPs(uint32_t src, uint32_t dst, uint32_t priority, std::vector<uint32_t> &tpns);
 
     // 创建TP
-    void CreateTP(uint32_t src, uint32_t dst, uint8_t sport, 
+    void CreateTP(uint32_t src, uint32_t dst, uint8_t sport,
                   uint8_t dport, UbPriority priority, uint32_t srcTpn,
                   uint32_t dstTpn, uint32_t metric, std::vector<uint32_t> &tpns);
 

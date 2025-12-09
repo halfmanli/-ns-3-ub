@@ -183,7 +183,7 @@ void UbApp::CreateTPs(uint32_t src, uint32_t dst, uint32_t priority, std::vector
     // 目标节点+端口的ip地址，出端口和跳数的pair的vector
     std::map<Ipv4Address, std::vector<std::pair<uint16_t, uint32_t>>> routingEntries;
     // 查找路由，寻找从本节点到目的节点的路径
-    Ptr<UbRoutingProcess> rt = GetNdoe()->GetObject<UbSwitch>()->GetToutingProcess();
+    Ptr<UbRoutingProcess> rt = GetNode()->GetObject<UbSwitch>()->GetToutingProcess();
     for (uint32_t dstPort = 0; dstPort < NodeList::GetNode(dst)->GetNDevices(); dstPort++) {
         // 查找去往该ip的出端口，若非空则记录
         Ipv4Address dstPortIp = NodeIdToIp(dst, dstPort);
@@ -241,8 +241,8 @@ void UbApp::CreateTPs(uint32_t src, uint32_t dst, uint32_t priority, std::vector
 }
 
 void UbApp::CreateTP(uint32_t src, uint32_t dst, uint8_t sport,
-                  uint8_t dport, UbPriority priority, uint32_t srcTpn,
-                  uint32_t dstTpn, uint32_t metric, std::vector<uint32_t> &tpns)
+                     uint8_t dport, UbPriority priority, uint32_t srcTpn,
+                     uint32_t dstTpn, uint32_t metric, std::vector<uint32_t> &tpns)
 {
     Connection conn;
     conn.node1      = src;

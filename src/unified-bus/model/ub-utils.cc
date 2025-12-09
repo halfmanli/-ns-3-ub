@@ -668,7 +668,7 @@ TpConnectionManager UbUtils::CreateTp(const string &filename)
     ifstream file(filename);
     if (!file.is_open()) {
         PrintTimestamp("File transport_channel.csv not found."
-                       " Unable to preload TP channels. TP channels will be created on demand.")
+                       " Unable to preload TP channels. TP channels will be created on demand.");
         return retTpConnectionManager;
     }
 
