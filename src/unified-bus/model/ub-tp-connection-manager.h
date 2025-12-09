@@ -52,7 +52,7 @@ public:
         BuildIndexesForNode(conn.node1, conn);
         BuildIndexesForNode(conn.node2, conn);
     }
-    
+
     static uint32_t GetNextTpn(uint32_t nodeId)
     {
         uint32_t res = 0;
@@ -234,7 +234,7 @@ public:
                                                uint32_t priority) const
     {
         std::vector<std::pair<uint32_t, uint32_t>> tpns;
-        
+
         // 遍历本节点的所有连接，找到匹配条件的
         auto it = m_nodeConnections.find(localNodeId);
         if (it != m_nodeConnections.end()) {
@@ -242,7 +242,7 @@ public:
                 // 检查是否匹配条件
                 bool isMatch = false;
                 uint32_t localTpn = 0;
-                
+
                 if (conn.node1 == localNodeId && conn.node2 == peerNodeId) {
                     // localNodeId是node1
                     if (conn.port1 == localPort && conn.port2 == peerPort &&
@@ -266,7 +266,7 @@ public:
         }
         return tpns;
     }
-    
+
     // 获取某个节点的所有TPN
     std::vector<uint32_t> GetAllTpnsForNode(uint32_t nodeId) const
     {
@@ -318,7 +318,7 @@ public:
     {
         m_nodeConnections.erase(nodeId);
         ClearNodeFromIndexes(nodeId);
-        
+
         // 从allConnections_中移除相关连接
         m_allConnections.erase(
             std::remove_if(m_allConnections.begin(), m_allConnections.end(),
@@ -346,11 +346,11 @@ private:
     {
         // 添加到节点连接列表
         m_nodeConnections[localNodeId].push_back(conn);
-        
+
         uint32_t peerNodeId;
         uint32_t localPort;
         uint32_t peerPort;
-        
+
         // 确定对端节点和端口
         if (conn.node1 == localNodeId) {
             peerNodeId = conn.node2;
@@ -361,7 +361,7 @@ private:
             localPort = conn.port2;
             peerPort = conn.port1;
         }
-        
+
         // 建立各种索引
         // 索引2: 对端节点
         m_peerNodeIndex[{localNodeId, peerNodeId}].push_back(conn);

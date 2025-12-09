@@ -13,7 +13,7 @@
 #include "protocol/ub-datalink.h"
 #include "ns3/ub-tp-connection-manager.h"
 
-using namesapce utils;
+using namespace utils;
 namespace ns3 {
 
 class UbLdstApi;
@@ -140,7 +140,7 @@ public:
 
     std::map<uint32_t, Ptr<UbTransportChannel>> GetTpnMap() const;
 
-    void SetTpConnManager(TpConnectionManager conn) { m_tpnConn = conn;}
+    void SetTpConnManager(TpConnectionManager conn) { m_tpnConn = conn; }
     TpConnectionManager GetTpConnManager() { return m_tpnConn; }
 
 private:

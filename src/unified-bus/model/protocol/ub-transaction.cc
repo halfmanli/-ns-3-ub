@@ -99,8 +99,8 @@ bool UbTransaction::JettyBindTp(uint32_t src, uint32_t dest, uint32_t jettyNum,
                       m_tpRelatedJetties[tpns[pos]].end(),
                       ubJetty) == m_tpRelatedJetties[tpns[pos]].end()) {
             m_tpRelatedJetties[tpns[pos]].push_back(ubJetty);
+            NodeList::GetNode(m_nodeId)->GetObject<UbController>()->AddTpUserNum(tpns[pos]);
         }
-        NodeList::GetNode(m_nodeId)->GetObject<UbController>()->AddTpUserNum(tpns[pos]);
     }
 
     m_jettyTpGroup[jettyNum] = ubTransportGroup;

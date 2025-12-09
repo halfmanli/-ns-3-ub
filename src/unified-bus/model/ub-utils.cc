@@ -667,8 +667,8 @@ TpConnectionManager UbUtils::CreateTp(const string &filename)
     TpConnectionManager retTpConnectionManager;
     ifstream file(filename);
     if (!file.is_open()) {
-        PrintTimestamp("File transport_channel.csv not found"
-                       " Unable to pre load Tp channels. Tp channels will be created on demand.")
+        PrintTimestamp("File transport_channel.csv not found."
+                       " Unable to preload TP channels. TP channels will be created on demand.")
         return retTpConnectionManager;
     }
 
@@ -872,10 +872,10 @@ void UbUtils::TopoTraceConnect()
     }
 }
 
-void UbUtils::SingleTpTraceConnect(uint32_t nodeId, uin32_t tpn)
+void UbUtils::SingleTpTraceConnect(uint32_t nodeId, uint32_t tpn)
 {
     BooleanValue val;
-    g_task_enable..GetValue(val);
+    g_task_enable.GetValue(val);
     TaskEnable = val.Get();
 
     BooleanValue recordPktTraceEnableVal;
@@ -885,7 +885,7 @@ void UbUtils::SingleTpTraceConnect(uint32_t nodeId, uin32_t tpn)
         return; // 若不开启trace则直接返回
     }
     Ptr<Node> node = NodeList::GetNode(nodeId);
-    Ptr<UbController> ubCtrll = node->GetObject<ns3::UbController>();
+    Ptr<UbController> ubCtrl = node->GetObject<ns3::UbController>();
     Ptr<UbTransportChannel> tp = ubCtrl->GetTpByTpn(tpn);
     tp->TraceConnectWithoutContext("FirstPacketSendsNotify", MakeCallback(TpFirstPacketSendsNotify));
     tp->TraceConnectWithoutContext("LastPacketSendsNotify", MakeCallback(TpLastPacketSendsNotify));

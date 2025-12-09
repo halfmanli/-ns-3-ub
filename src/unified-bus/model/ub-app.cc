@@ -9,7 +9,7 @@
 #include "ub-traffic-gen.h"
 #include "ns3/ub-routing-process.h"
 #include "ns3/ub-port.h"
-#include "ns3/ub-utils"
+#include "ns3/ub-utils.h"
 
 namespace ns3 {
 
@@ -182,7 +182,7 @@ void UbApp::CreateTPs(uint32_t src, uint32_t dst, uint32_t priority, std::vector
 {
     // 目标节点+端口的ip地址，出端口和跳数的pair的vector
     std::map<Ipv4Address, std::vector<std::pair<uint16_t, uint32_t>>> routingEntries;
-    // 查找路由，寻找从本届点到目的节点的路径
+    // 查找路由，寻找从本节点到目的节点的路径
     Ptr<UbRoutingProcess> rt = GetNdoe()->GetObject<UbSwitch>()->GetToutingProcess();
     for (uint32_t dstPort = 0; dstPort < NodeList::GetNode(dst)->GetNDevices(); dstPort++) {
         // 查找去往该ip的出端口，若非空则记录
@@ -191,21 +191,21 @@ void UbApp::CreateTPs(uint32_t src, uint32_t dst, uint32_t priority, std::vector
         std::vector<uint16_t> otherOutPortsVec = rt->GetOtherOutPorts(dstPortIp.Get());
         if (!shortestOutPortsVec.empty()) {
             routingEntries[dstPortIp] = std::vector<std::pair<uint16_t, uint32_t>>();
-            for (uint16_t outPort: shortestOutPortsVec) {
+            for (uint16_t outPort : shortestOutPortsVec) {
                 routingEntries[dstPortIp].push_back(std::make_pair(outPort, 0));
             }
         }
         // 仅在开启非最短路模式的情况下加入非最短路由
         if (!otherOutPortsVec.empty() && !m_useShortestPath) {
             routingEntries[dstPortIp] = std::vector<std::pair<uint16_t, uint32_t>>();
-            for (uint16_t outPort: otherOutPortsVec) {
+            for (uint16_t outPort : otherOutPortsVec) {
                 routingEntries[dstPortIp].push_back(std::make_pair(outPort, 1));
             }
         }
     }
     // 如果为空，则判错，路由有问题。不考虑省略host路由的情况
     if (routingEntries.empty()) {
-        NS_ASSERT_MSG(0, "Invalid routing! Traffic can't arrive");
+        NS_ASSERT_MSG(0, "Invalid routing! Traffic can't arrive!");
     }
     uint32_t pathNum = 0;
     for (auto it = routingEntries.begin(); it != routingEntries.end(); it++) {
@@ -216,7 +216,7 @@ void UbApp::CreateTPs(uint32_t src, uint32_t dst, uint32_t priority, std::vector
     uint32_t idx = (int32_t)(m_random->GetValue() * pathNum);
     uint32_t id = 0;
     bool finish = false;
-    for (auto it = routingEntries.begig(); it != routingEntries.end(); it++) {
+    for (auto it = routingEntries.begin(); it != routingEntries.end(); it++) {
         if (finish) {
             break;
         }
@@ -224,14 +224,14 @@ void UbApp::CreateTPs(uint32_t src, uint32_t dst, uint32_t priority, std::vector
         uint32_t dstPort = IpToPortId(dstIp);
         for (auto outPortIt = it->second.begin(); outPortIt != it->second.end(); outPortIt++) {
             if (m_multiPathEnable) { // 多路径模式下，创建全部TP
-                CreateTp(src, dst, outPortId->first, dstPort, priority,
+                CreateTP(src, dst, outPortIt->first, dstPort, priority,
                          TpConnectionManager::GetNextTpn(src),
-                         TpConnectionManager::GetNextTpn(dst), outPortId->second, tpns);
+                         TpConnectionManager::GetNextTpn(dst), outPortIt->second, tpns);
             } else if (id == idx) { // 单路径模式下，仅创建一个TP
-                CreateTp(src, dst, outPortId->first, dstPort, priority,
+                CreateTP(src, dst, outPortIt->first, dstPort, priority,
                          TpConnectionManager::GetNextTpn(src),
-                         TpConnectionManager::GetNextTpn(dst), outPortId->second, tpns);
-                NS_LOG_DEBUG("random res:" << idx << "Create TP tpn:" << tpns.back());
+                         TpConnectionManager::GetNextTpn(dst), outPortIt->second, tpns);
+                NS_LOG_DEBUG("random res:" << idx << " Create TP tpn:" << tpns.back());
                 finish = true;
                 break;
             }
@@ -240,7 +240,7 @@ void UbApp::CreateTPs(uint32_t src, uint32_t dst, uint32_t priority, std::vector
     }
 }
 
-void UbApp::CreateTp(uint32_t src, uint32_t dst, uint8_t sport, 
+void UbApp::CreateTP(uint32_t src, uint32_t dst, uint8_t sport,
                   uint8_t dport, UbPriority priority, uint32_t srcTpn,
                   uint32_t dstTpn, uint32_t metric, std::vector<uint32_t> &tpns)
 {
@@ -260,11 +260,11 @@ void UbApp::CreateTp(uint32_t src, uint32_t dst, uint8_t sport,
     Ptr<ns3::UbController> sendCtrl = sN->GetObject<ns3::UbController>();
     Ptr<ns3::UbController> receiveCtrl = rN->GetObject<ns3::UbController>();
 
-    auto sendHostCaqm = UbCongestionControl::Cteate(UB_DEVICE);
-    auto recvHostCaqm = UbCongestionControl::Cteate(UB_DEVICE);
-    bool retSendCtrl = sendCtrl->CreateTP(
+    auto sendHostCaqm = UbCongestionControl::Create(UB_DEVICE);
+    auto recvHostCaqm = UbCongestionControl::Create(UB_DEVICE);
+    bool retSendCtrl = sendCtrl->CreateTp(
         conn.node1, conn.node2, conn.port1, conn.port2, conn.priority, conn.tpn1, conn.tpn2, sendHostCaqm);
-    bool retReceiveCtrl = receiveCtrl->CreateTP(
+    bool retReceiveCtrl = receiveCtrl->CreateTp(
         conn.node2, conn.node1, conn.port2, conn.port1, conn.priority, conn.tpn2, conn.tpn1, recvHostCaqm);
     if (!retSendCtrl || !retReceiveCtrl) {
         NS_ASSERT_MSG(0, "CreateTp failed!");
@@ -273,11 +273,10 @@ void UbApp::CreateTp(uint32_t src, uint32_t dst, uint8_t sport,
     utils::UbUtils::Get()->SingleTpTraceConnect(conn.node1, conn.tpn1);
     utils::UbUtils::Get()->SingleTpTraceConnect(conn.node2, conn.tpn2);
     // connection添加tpnConn
-    GetNode()->GetObject<UbController>->GetTpConnManager().AddConnection(conn);
+    GetNode()->GetObject<UbController>()->GetTpConnManager().AddConnection(conn);
     NodeList::GetNode(dst)->GetObject<UbController>()->GetTpConnManager().AddConnection(conn);
     tpns.push_back(conn.tpn1);
 }
-
 
 } // namespace ns3
 
