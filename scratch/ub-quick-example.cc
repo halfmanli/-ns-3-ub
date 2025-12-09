@@ -82,7 +82,7 @@ void RunCase(const string& configPath)
         }
         UbTrafficGen::Get()->AddTask(record);
         Ptr<UbController> ctrl = node->GetObject<ns3::UbController>();
-        ctrl->S3etTpConnManager(retConnectionManager.GetConnectionManagerByNode(record.sourceNode));
+        ctrl->SetTpConnManager(retConnectionManager.GetConnectionManagerByNode(record.sourceNode));
     }
     UbTrafficGen::Get()->ScheduleNextTasks();
     CheckExampleProcess();

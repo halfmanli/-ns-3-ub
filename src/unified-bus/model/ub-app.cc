@@ -183,7 +183,7 @@ void UbApp::CreateTPs(uint32_t src, uint32_t dst, uint32_t priority, std::vector
     // 目标节点+端口的ip地址，出端口和跳数的pair的vector
     std::map<Ipv4Address, std::vector<std::pair<uint16_t, uint32_t>>> routingEntries;
     // 查找路由，寻找从本节点到目的节点的路径
-    Ptr<UbRoutingProcess> rt = GetNode()->GetObject<UbSwitch>()->GetToutingProcess();
+    Ptr<UbRoutingProcess> rt = GetNode()->GetObject<UbSwitch>()->GetRoutingProcess();
     for (uint32_t dstPort = 0; dstPort < NodeList::GetNode(dst)->GetNDevices(); dstPort++) {
         // 查找去往该ip的出端口，若非空则记录
         Ipv4Address dstPortIp = NodeIdToIp(dst, dstPort);
