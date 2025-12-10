@@ -34,15 +34,43 @@ UbSwitchAllocator::~UbSwitchAllocator()
 void UbSwitchAllocator::DoDispose()
 {
     m_igsrc.clear();
+    m_isRunning.clear();
+    m_oneMoreRound.clear();
 }
 
 void UbSwitchAllocator::TriggerAllocator(Ptr<UbPort> outPort)
+{
+    std::string typeName = GetInstanceTypeId().GetName();
+    NS_LOG_DEBUG("[" << typeName << " TriggerAllocator] portId: " << outPort->GetIfIndex());
+
+    auto outPortId = outPort->GetIfIndex();
+    
+    if (outPortId >= m_isRunning.size()) {
+         NS_LOG_WARN("Port ID out of range in Allocator");
+         return;
+    }
+
+    if (m_isRunning[outPortId]) {
+        // one more round flag
+        // 为了避免 running 过程中新生成的包：
+        // 1. 无法被当前轮次调度
+        // 2. 下一次 trigger 会被当前轮次的状态掩盖
+        m_oneMoreRound[outPortId] = true;
+        NS_LOG_DEBUG("[" << typeName << " TriggerAllocator] Allocator is running, will retrigger.");
+        return;
+    }
+    m_isRunning[outPortId] = true;
+    Simulator::Schedule(m_allocationTime, &UbSwitchAllocator::AllocateNextPacket, this, outPort);
+}
+
+void UbSwitchAllocator::AllocateNextPacket(Ptr<UbPort> outPort)
 {
 }
 
 void UbSwitchAllocator::Init()
 {
 }
+
 void UbSwitchAllocator::RegisterUbIngressQueue(Ptr<UbIngressQueue> ingressQueue, uint32_t outPort, uint32_t priority)
 {
     m_igsrc[outPort][priority].push_back(ingressQueue);
@@ -82,28 +110,11 @@ void UbRoundRobinAllocator::Init()
         v.resize(vlNum, 0);
     }
     m_igsrc.resize(portsNum);
-    m_isRunning.resize(portsNum, false);
-    m_oneMoreRound.resize(portsNum, false);
+    m_isRunning.assign(portsNum, false);
+    m_oneMoreRound.assign(portsNum, false);
     for (auto &i : m_igsrc) {
         i.resize(vlNum);
     }
-}
-
-void UbRoundRobinAllocator::TriggerAllocator(Ptr<UbPort> outPort)
-{
-    NS_LOG_DEBUG("[UbRoundRobinAllocator TriggerAllocator] portId: " << outPort->GetIfIndex());
-    auto outPortId = outPort->GetIfIndex();
-    if (m_isRunning[outPortId]) {
-        // one more round flag
-        // 为了避免running过程中新生成的包：
-        // 1.无法被当前轮次调度
-        // 2.下一次trigger会被当前轮次的状态掩盖
-        m_oneMoreRound[outPortId] = true;
-        NS_LOG_DEBUG("[UbRoundRobinAllocator TriggerAllocator] Allocator is running, will retrigger.");
-        return;
-    }
-    m_isRunning[outPortId] = true;
-    Simulator::Schedule(m_allocationTime, &UbRoundRobinAllocator::AllocateNextPacket, this, outPort);
 }
 
 void UbRoundRobinAllocator::AllocateNextPacket(Ptr<UbPort> outPort)
@@ -219,23 +230,6 @@ void UbDwrrAllocator::SetQuantum(uint32_t outPort, uint32_t priority, uint32_t q
         return;
     }
     m_quantum[outPort][priority] = quantum;
-}
-
-void UbDwrrAllocator::TriggerAllocator(Ptr<UbPort> outPort)
-{
-    NS_LOG_DEBUG("[UbDwrrAllocator TriggerAllocator] portId: " << outPort->GetIfIndex());
-    auto outPortId = outPort->GetIfIndex();
-    if (m_isRunning[outPortId]) {
-        // one more round flag
-        // 为了避免 running 过程中新生成的包：
-        // 1. 无法被当前轮次调度
-        // 2. 下一次 trigger 会被当前轮次的状态掩盖
-        m_oneMoreRound[outPortId] = true;
-        NS_LOG_DEBUG("[UbDwrrAllocator TriggerAllocator] Allocator is running, will retrigger.");
-        return;
-    }
-    m_isRunning[outPortId] = true;
-    Simulator::Schedule(m_allocationTime, &UbDwrrAllocator::AllocateNextPacket, this, outPort);
 }
 
 Ptr<UbIngressQueue> UbDwrrAllocator::SelectNextIngressQueue(Ptr<UbPort> outPort)

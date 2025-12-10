@@ -26,7 +26,8 @@ public:
     UbSwitchAllocator();
     virtual ~UbSwitchAllocator();
     static TypeId GetTypeId (void);
-    virtual void TriggerAllocator(Ptr<UbPort> outPort);
+    void TriggerAllocator(Ptr<UbPort> outPort);
+    virtual void AllocateNextPacket(Ptr<UbPort> outPort);
     virtual void Init();
     void SetNodeId(uint32_t nodeId) {m_nodeId = nodeId;}
     void RegisterUbIngressQueue(Ptr<UbIngressQueue> ingressQueue, uint32_t outPort, uint32_t priority);
@@ -40,6 +41,9 @@ protected:
     uint32_t m_nodeId;
     IngressSource_t m_igsrc;
     EgressStatus_t m_egStatus;
+
+    std::vector<bool> m_isRunning;
+    std::vector<bool> m_oneMoreRound;
 };
 
 
@@ -52,15 +56,12 @@ public:
     virtual ~UbRoundRobinAllocator() {}
     static TypeId GetTypeId(void);
 
-    virtual void TriggerAllocator(Ptr<UbPort> outPort) override;
     virtual void Init() override;
     Ptr<UbIngressQueue> SelectNextIngressQueue(Ptr<UbPort> outPort);
-    void AllocateNextPacket(Ptr<UbPort> outPort);
+    virtual void AllocateNextPacket(Ptr<UbPort> outPort) override;
 
 private:
     std::vector<std::vector<uint32_t> > m_rrIdx;
-    std::vector<bool> m_isRunning;
-    std::vector<bool> m_oneMoreRound;
 };
 
 
@@ -79,10 +80,9 @@ public:
     virtual ~UbDwrrAllocator() {}
     static TypeId GetTypeId(void);
 
-    virtual void TriggerAllocator(Ptr<UbPort> outPort) override;
     virtual void Init() override;
     Ptr<UbIngressQueue> SelectNextIngressQueue(Ptr<UbPort> outPort);
-    void AllocateNextPacket(Ptr<UbPort> outPort);
+    virtual void AllocateNextPacket(Ptr<UbPort> outPort) override;
 
     void SetQuantum(uint32_t priority, uint32_t quantum);
     void SetQuantum(uint32_t outPort, uint32_t priority, uint32_t quantum);
@@ -92,8 +92,7 @@ private:
     std::vector<std::vector<uint32_t> > m_quantum;
     std::vector<std::vector<uint32_t> > m_deficit;
     std::vector<uint32_t> m_currVlIdx;
-    std::vector<bool> m_isRunning;
-    std::vector<bool> m_oneMoreRound;
+
     // 记录最近一次在某个 VLAN 下选中的 ingressQueue 索引，用于额度不足时回滚 m_rrIdx
     std::vector<std::vector<uint32_t> > m_lastSelectedQIdx;
 

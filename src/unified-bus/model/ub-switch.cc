@@ -51,8 +51,6 @@ void UbSwitch::Init()
     auto node = GetObject<Node>();
     m_portsNum = node->GetNDevices();
     // alg init
-    // m_allocator = CreateObject<UbRoundRobinAllocator>();
-    // m_allocator = CreateObject<UbDwrrAllocator>();
     if (m_enableDwrr) {
         m_allocator = CreateObject<UbDwrrAllocator>();
     } else {
