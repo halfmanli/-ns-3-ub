@@ -122,7 +122,11 @@ private:
     UbCna16NetworkHeader m_memHeader;
     UbDummyTransactionHeader m_dummyTaHeader;
 
-    bool m_enableDwrr {false};
+    enum VlScheduler {
+        SP = 0,
+        DWRR = 1
+    };
+    VlScheduler m_vlScheduler {SP};
 };
 
 } // namespace ns3

@@ -32,11 +32,12 @@ TypeId UbSwitch::GetTypeId (void)
                       BooleanValue(false),
                       MakeBooleanAccessor(&UbSwitch::m_isPFCEnable),
                       MakeBooleanChecker())
-        .AddAttribute("EnableDWRR",
-                      "Use DWRR for VL inter-scheduling.",
-                      BooleanValue(false),
-                      MakeBooleanAccessor(&UbSwitch::m_enableDwrr),
-                      MakeBooleanChecker())
+        .AddAttribute("VlScheduler",
+                      "VL inter-scheduling algorithm (SP or DWRR).",
+                      EnumValue(SP),
+                      MakeEnumAccessor<VlScheduler>(&UbSwitch::m_vlScheduler),
+                      MakeEnumChecker(SP, "SP",
+                                      DWRR, "DWRR"))
         .AddTraceSource("LastPacketTraversesNotify",
                         "Last Packet Traverses, NodeId",
                         MakeTraceSourceAccessor(&UbSwitch::m_traceLastPacketTraversesNotify),
@@ -51,10 +52,14 @@ void UbSwitch::Init()
     auto node = GetObject<Node>();
     m_portsNum = node->GetNDevices();
     // alg init
-    if (m_enableDwrr) {
-        m_allocator = CreateObject<UbDwrrAllocator>();
-    } else {
-        m_allocator = CreateObject<UbRoundRobinAllocator>();
+    switch (m_vlScheduler) {
+        case DWRR:
+            m_allocator = CreateObject<UbDwrrAllocator>();
+            break;
+        case SP:
+        default:
+            m_allocator = CreateObject<UbRoundRobinAllocator>();
+            break;
     }
     m_allocator->SetNodeId(node->GetId());
     m_allocator->Init();
