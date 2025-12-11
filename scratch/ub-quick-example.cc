@@ -5,6 +5,11 @@
 #include <iomanip>
 #include <sstream>
 #include <ctime>
+#include <string>
+
+#ifdef NS3_MTP
+#include "ns3/mtp-interface.h"
+#endif
 
 using namespace utils;
 
@@ -76,8 +81,8 @@ void RunCase(const string& configPath)
             UbUtils::Get()->ClientTraceConnect(record.sourceNode);
         }
         UbTrafficGen::Get()->AddTask(record);
-        Ptr<ns3::UbApp> client = DynamicCast<ns3::UbApp>(node->GetApplication(0));
-        client->GetTpnConn(retConnectionManager.GetConnectionManagerByNode(record.sourceNode));
+        Ptr<UbController> ctrl = node->GetObject<ns3::UbController>();
+        ctrl->SetTpConnManager(retConnectionManager.GetConnectionManagerByNode(record.sourceNode));
     }
     UbTrafficGen::Get()->ScheduleNextTasks();
     CheckExampleProcess();
@@ -86,11 +91,19 @@ void RunCase(const string& configPath)
 // 根据配置文件路径执行用例
 int main(int argc, char* argv[])
 {
-    if (UbUtils::Get()->QueryAttributeInfor(argc, argv))
+    if (UbUtils::Get()->QueryAttributeInfor(argc, argv)) 
         return 0;
+
+    // UNISON示例：多线程加速需要使能mtp ./ns3 configure --enable-mtp
+    // 使用如下代码使能UNISON
+//     uint32_t mtpThreads = 8;
+// #ifdef NS3_MTP
+//     MtpInterface::Enable(mtpThreads);
+// #endif
+
     // 开始计时
     auto start = std::chrono::high_resolution_clock::now();
-    Time::SetResolution(Time::NS);
+    Time::SetResolution(Time::PS);
 
     // 日志中添加时间前缀
     //ns3::LogComponentEnableAll(LOG_PREFIX_TIME);
@@ -124,8 +137,7 @@ int main(int argc, char* argv[])
 
     // 配置文件路径
     string configPath = "scratch/2nodes_single-tp";
-    if (argc > 1)
-    {
+    if (argc > 1) {
         configPath = string(argv[1]);
     }
 
